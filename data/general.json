@@ -1,5 +1,20 @@
 [
     {
+        "id": 29383,
+        "date": "2026-12-04T17:20:36+00:00",
+        "title": "Camomila Intea - Champú infantil, 250 ml",
+        "price": "5.93 €",
+        "old_price": "7.49 €",
+        "discount": "",
+        "amazon_url": "https://www.amazon.es/dp/B0051PQY72?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/uD45sctii-xvlCXRna1F6NEY1jkipnrWkP6tIqVdz1dp6wCRQpm5GrySg7JvMsVcNrztsykM0bgfJ9Rjb81uwGYaRCaA8wROZD7AGONnckMjMqxiyRz9-JMtjc4iq75pPvwJMcYU6Z7b5awBN-bCNd9jXRBEvfAU0xZZfAz8XM3wR8DlIkm06UlNcV2Ef9V4Cci6i7T-ctFrrSn5NxlNmODMUJEXbiiAe96rthXsJ60arnp7oJW3SNUBFXEwW1pl4rYJL4MWqkhGbGlCPcyhf9If_Mp_1xlBrjvgplgR_abZQB27swQK6s8YPWWGSn1-e60T3lRsU4rNOKX1Bp7Xig.jpg",
+        "categoria": "higiene-cuidado-personal",
+        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "Camomila Intea",
+        "gtin": "",
+        "mpn": ""
+    },
+    {
         "id": 29382,
         "date": "2026-12-04T17:15:23+00:00",
         "title": "FRETTA – EXTRACTOR DE ZUMOS Y VERDURAS 200 W",
@@ -1481,21 +1496,6 @@
         "categoria": "ropa-y-calzado",
         "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
         "brand": "HOBIBEAR Kids",
-        "gtin": "",
-        "mpn": ""
-    },
-    {
-        "id": 29265,
-        "date": "2026-12-04T09:00:14+00:00",
-        "title": "Alberts 479428 Perfil lleno plano, Plástico, blanco, 1000 x 30 x 3 mm",
-        "price": "5.49 €",
-        "old_price": "20.04 €",
-        "discount": "",
-        "amazon_url": "https://www.amazon.es/dp/B00ZXPO21A?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/E-2eY7EHFeydpGEf2lOF6AMT-zabsvE9p7YrD0QTSRMzuqqGJltMlzcA3eUPtGMdAUZIthj_WLne_KWZTm7BwPd0qKjGZ1G9mJf1atw98LeByJv5PW4rEkwhIbg9ou5lmPrjBAcGGrSy_QmerwxGokSQ-mcfM49WAI2e42Y7iqRH4LdCvAe6ZgrS0wPG54eEAJuwqsdr4ZOR3RVI1RKKowbx6SyaJ_KRjUXZ5kUVs-7i0I2xvNNJeCNUyVfPMbmwN3g5uOtM6jDZejTD2GrBU9vefD0X5yRieWWcN3XN1puI7S7yVIPymLxvoCSLnZbyBXrxDzqO4Psazt6E8AoqWQ.jpg",
-        "categoria": "general",
-        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "Alberts 479428",
         "gtin": "",
         "mpn": ""
     }
