@@ -1,5 +1,20 @@
 [
     {
+        "id": 31548,
+        "date": "2026-12-12T07:35:32+00:00",
+        "title": "GILLETTE FUSION5 – MAQUINILLA DE AFEITAR + 12 RECAMBIOS",
+        "price": "28.49 €",
+        "old_price": "49.99 €",
+        "discount": "-43%",
+        "amazon_url": "https://www.amazon.es/dp/B0DT47D1B5?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/VfmviWMt6NRtGGjQxq6uC7C9YHq4knyH3QoQ2A1Sndbfmke5CR88DMSDQUOiaaqUIZLEgeboLnKFvp-EjZoMj2p3Pk_BR_2Bi-F8_m0VQBKOxuVRlvqSi0KWkuU1FVszjfrZzY0OPGzIGG8Xah9Ue3XAW06xYcn7oFOSkI_578qS-nyaSVKGRel1FnC8dnwrivr_auiOR2AZUVE2NsBa7U6TeBNN8ugNsLYGTqIOO4XADUPPsPPAEOf5dpMW-otIOjdEkSJfS_3B9lxjm9tQ_6yLxSl26vRnW43glitDjtvSQmF8ZRiph4IX6eV-q523XUliXP0c4PJhMeF5GedoCw.jpg",
+        "categoria": "higiene-cuidado-personal",
+        "description": "Cuchillas de 5 hojas con banda lubricante y recortadora de precisión. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "GILLETTE FUSION5",
+        "gtin": "",
+        "mpn": "FUSION5"
+    },
+    {
         "id": 31547,
         "date": "2026-12-12T07:29:16+00:00",
         "title": "Carhartt Rugged Flex Relaxed Fit Ripstop Cargo Work Short Pantalones Cortos Utility, acero, 31W para Hombre",
@@ -1483,20 +1498,5 @@
         "brand": "",
         "gtin": "",
         "mpn": ""
-    },
-    {
-        "id": 31420,
-        "date": "2026-12-11T17:40:41+00:00",
-        "title": "Sennheiser MKE600 Shotgun Microphone Professional Cannon Type",
-        "price": "222.00 €",
-        "old_price": "299.00 €",
-        "discount": "",
-        "amazon_url": "https://www.amazon.es/dp/B00B0YPAYQ?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/ZKkU2zQcwUZqTzpQ9xRsiItvYEv19mRsCnkUixU9HMamDQ5q3oHLHS-4cMbD2UvfKGWe3luxJw_tc6_tqPfUjpVI7Ge7uF-bmWQ1mJNxH81Rc-Rvt53HnrR31EfSpXsAo-bHSK1YCDrld6zwCEzZxCHSSoDxPWE3YcGkoO4WIJt29l9SZa1Lj2--iLoi7kcFETxmGhUs-NPRGy3UUcFaqchIDznXLjs5yqoTjHovNEBj5no4eW-5kj-QfLASKbNQzv4e6Bgtzn6DUAte0NdKTUtCC5tMnXlrjqQ4eue2oN8jtkmhSEXS9IwlojGivP5vVQsXfol55BT5bSoL6pOUyw.jpg",
-        "categoria": "general",
-        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "Sennheiser MKE600",
-        "gtin": "",
-        "mpn": "MKE600"
     }
 ]
