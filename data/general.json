@@ -1,5 +1,20 @@
 [
     {
+        "id": 31546,
+        "date": "2026-12-12T07:26:33+00:00",
+        "title": "Coronel Tapioca - Maletas de Viaje Cabina",
+        "price": "25.00 €",
+        "old_price": "49.99 €",
+        "discount": "",
+        "amazon_url": "https://www.amazon.es/dp/B0F5BBLJV1?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/rLHktjSorezeIBk9KIqmKXXTlPO_xt8aob9MGbbMXW4WSoerZV0r8X4bmMdUBwLpebet-4R85Ectc-tFh4KAJz4k4XXZH-OKH-16v-_pQXJPmz_yvGQKY6KOyh3vqcYirxJsR6VVJ5t3ygDF70Y7d4v2OlGPHTcOsnVCmknWykkEyL4rH47fhV_o82hk3-z0y9F3pmbtfvWxgmfWqD8PDu95QBq3vFJS28_k-rybHA5HTtjISf_oFuIIlylyHkAI6kEEKkiPcmrVFMLxcogtlJwKAHzQ2Ane18FNVVRY4iJH439kdI7_FBMa_PGmWMTsBx7fDtFXOal-ZxXIxTXQaA.jpg",
+        "categoria": "general",
+        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "Coronel Tapioca",
+        "gtin": "",
+        "mpn": ""
+    },
+    {
         "id": 31544,
         "date": "2026-12-12T07:15:52+00:00",
         "title": "NOCO GENIUS1: Cargador Inteligente de baterías 1A 6V/12V",
@@ -1481,21 +1496,6 @@
         "categoria": "general",
         "description": "Proteína whey, carbohidratos y electrolitos con sabor a sandía. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
         "brand": "VITALDIN SPORT",
-        "gtin": "",
-        "mpn": ""
-    },
-    {
-        "id": 31417,
-        "date": "2026-12-11T17:15:12+00:00",
-        "title": "MONITO INTERACTIVO MANGO LITTLE LIVE PETS",
-        "price": "28.73 €",
-        "old_price": "49.95 €",
-        "discount": "-42%",
-        "amazon_url": "https://www.amazon.es/dp/B0CPMDY8GL?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/SGQ3gn3xkjetzRRaM5qrKfmi68YJJBgHsJ3k0YAFXG3Y-yAxQD-r1ulFgKQ5VM6fbdjoWy6-ezcgHV5TjrV17v7ewyb86_Z0wg3O1fPeu3VVMynNxiXR8hHa3_nK8kXxd2KlPzAu2nvmnjFu7G1grZR0g2G3zotGmCd9K0Hs5kzsCmrGFeR0mtvtCTDl2S9A3LAzllWhIv26MaBUoBlg7GtVlBuIGuoo2sK3FOftUv_ELRqtloQpw12iu4E2zXX35PcEDZwE3lpirNw4s3YYuZfTp7LsAI6mOCY6I3sODWQOokFbpkg0DRLxGbFB24-mXxD8Je4q4MGjDXJK42vCHQ.jpg",
-        "categoria": "moviles-electronica",
-        "description": "Mono interactivo con más de 50 sonidos y boca móvil. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "MONITO INTERACTIVO",
         "gtin": "",
         "mpn": ""
     }
