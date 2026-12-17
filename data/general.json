@@ -1,5 +1,20 @@
 [
     {
+        "id": 33124,
+        "date": "2026-12-17T17:00:26+00:00",
+        "title": "ECOVACS X12 OMNICYCLONE Robot Aspirador y fregasuelos, Blast y 22000 Pa",
+        "price": "649.00 €",
+        "old_price": "1399.00 €",
+        "discount": "",
+        "amazon_url": "https://www.amazon.es/dp/B0GJD7VMPX?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/azaA3vucfo9Pa_Cj4h9wzBhxbg2SlQV-UmRPCPSSJDHrHaOCcr0MVuR93wUtzmBghzDRZefIEdbPV_RL8jOeC29EyxCQT5shMDDoiN9kQ300GrQJmm4WL0o1un9jXcHh9EQpLL49G-C64HJrOaHBo0Ig6KAOnphUzZsVR0x_E9ptApEpeH5_Sh4Xgf72T5hJe2bFw2u0mFDzBgZnWTm5LxC33OvTAUoGqC0K6h_cis5AkUk_hDApaybx8Zy7Y7bRd0BkGvcmeo1-BBroVj3PyaMI8ZG2Evh5n41880Q73UGC9uBvnvXgCVbSoICb7kKzV1pUDBTR8bghtAL8TAIqJA.jpg",
+        "categoria": "general",
+        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "ECOVACS X12",
+        "gtin": "",
+        "mpn": ""
+    },
+    {
         "id": 33123,
         "date": "2026-12-17T16:57:26+00:00",
         "title": "BOSTIK - Silicona Ácida S305 - Gris, Cartucho 280 ml",
@@ -1481,21 +1496,6 @@
         "categoria": "general",
         "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
         "brand": "iRobot Roomba",
-        "gtin": "",
-        "mpn": ""
-    },
-    {
-        "id": 32990,
-        "date": "2026-12-17T10:04:52+00:00",
-        "title": "ENERGY SISTEM – ALTAVOZ PORTÁTIL STREETPLAY",
-        "price": "9.99 €",
-        "old_price": "19.99 €",
-        "discount": "-50%",
-        "amazon_url": "https://www.amazon.es/dp/B0DH5BPPQ6?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/ejPj97LrbrXEGeyrf5bARYwE_DrWeCHYVyqwJusA_IQpHrhcA4i75Gntiu6yf5AbBGXOiZUXWi7pIQfr8-QurCwelNAeavT_YEumLMb8EO71gF11k0JyPbKA51XQ9rbKB4pVo2wXFUoRWKWUFtkTcwZolTowE7Rm66wpiNX27l56o7szW8_3Fr02g4DCVPnPSgSX8sJ4xk5xyB8ktYUz1PPn8J-8yGAGVDItoAkHzLr2U9Gsn25JhpCJM5JbGOq5T1pInT8OUBd1KRHA0sYKoeC7cjUdZXCZQqYVoXIWknC9xRM0nNxw0M2lq3pm9VA0S2TWxq0g43mTAwl2NDZxcA.jpg",
-        "categoria": "moviles-electronica",
-        "description": "Bluetooth 5.4, potencia de 8 W, 12 h de batería y resistencia al agua IPX6. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "ENERGY SISTEM",
         "gtin": "",
         "mpn": ""
     }
