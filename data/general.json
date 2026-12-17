@@ -1,5 +1,20 @@
 [
     {
+        "id": 33125,
+        "date": "2026-12-17T17:03:27+00:00",
+        "title": "AMAZON FIRE TV STICK 4K PLUS",
+        "price": "37.99 €",
+        "old_price": "84.99 €",
+        "discount": "-55%",
+        "amazon_url": "https://www.amazon.es/dp/B0F7ZFWVTC?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/IK2AcklWD_2pi-NjsS-qjw_HuNtTKpMicngmvNVWT11r1Ykcsf8IxOskDQhzRKc9jpwgNoMNITZYpgj7g4nYtXm4WFm4OrvvTCeUCdZtC8mtClARspgutNHHULSbjGqHRcsRtTfuETAymSjlm7deQPiuDajsYwXUfpH7DYZRnnSEmMdFlpSKiqwAfJd02Y5vDEF2z2YAAJ0n04q6vbGXMha3qiPGmnqaxvC0u7OGi0avWJ1u4anxD2th_iUGFg1qmQm_ghM1FEl6Bl_MYoKDQlN8Op9dlNgyx8U6ntP3olmxCdBHywggA26Y0GYAnJlbInrlPl34NEfIvMLCHoom2w.jpg",
+        "categoria": "moviles-electronica",
+        "description": "Streaming 4K, Wi-Fi 6, Dolby Vision y Alexa+. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "AMAZON FIRE",
+        "gtin": "",
+        "mpn": ""
+    },
+    {
         "id": 33124,
         "date": "2026-12-17T17:00:26+00:00",
         "title": "ECOVACS X12 OMNICYCLONE Robot Aspirador y fregasuelos, Blast y 22000 Pa",
@@ -1481,21 +1496,6 @@
         "categoria": "ropa-y-calzado",
         "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
         "brand": "PUMA Hombre",
-        "gtin": "",
-        "mpn": ""
-    },
-    {
-        "id": 32991,
-        "date": "2026-12-17T10:10:20+00:00",
-        "title": "iRobot Roomba 115 Combo, Robot Aspirador y friegasuelos 2en1, Potencia de succión de 15.000 Pascales, Negro",
-        "price": "121.99 €",
-        "old_price": "249.00 €",
-        "discount": "",
-        "amazon_url": "https://www.amazon.es/dp/B0GQVBWMN8?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/p1TD1lplKjytGI17shW8rDz0bcqjteF4iD-IOZ-Xc-AqQZHuYhjb72-WpsTUc8DIc8rNNdotmeO4MUTaox7wQGnqkk1-6gLabHj_mYzJbmPk8-xtN00fi21OwWOe8gF2se6EDPF4n2uyM-Ja_hUoifa1Ky_xaOM4v5QCXZDv6MxpYlC_UGpXPxfR1hKHUpHRYCQGKUuRgoeEV3W-b9GZSWKeOXvzi2i9TfJU6DPOHpEsAMTQ75Y6DBSS8e0HTk4W_TpKznqiIri7Fu8egYuNkPhGPxrdQYZveTp8z_fLHjlOhZ53rC8bjLjLhphKUx6N-xHg3sd-uAxHpIvZmFR0vA.jpg",
-        "categoria": "general",
-        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "iRobot Roomba",
         "gtin": "",
         "mpn": ""
     }
