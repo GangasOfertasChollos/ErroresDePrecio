@@ -1,5 +1,20 @@
 [
     {
+        "id": 33116,
+        "date": "2026-12-17T16:34:36+00:00",
+        "title": "AMORXIAO – SET DE 4 VELAS AROMÁTICAS",
+        "price": "19.99 €",
+        "old_price": "29.99 €",
+        "discount": "-33%",
+        "amazon_url": "https://www.amazon.es/dp/B0HN4X1WCJ?tag=gangas029-21",
+        "image": "https://cdn4.telesco.pe/file/t2U75PRaJ50-qxfg26rMRg6WziOSfP6kRnLBViKiBjRiJP7yjSqDLUU_PnTCSs7IIsRMGAxORGhfwmBqZwwHW2GyxAOdmJOFfOujWz5pXjWSTnQFlPkm9TVL8406wtCovaazK6IWJPQFh94WoKIUZA_sAO9316W6XtLrSPa9dO0LOHK3MGbvWAL7TEQVd2Pt0t8sgjn6KzCaBY80MHIKvXIPsM8JH5W-ebsmtI93UNViojy9VDYDPYBaJhIX-cjcSHe8admam-lvdlvvToHtjT5xUbDf7-XyQ7tsPeglXUmo7hquVF23kYR0L8fFhQaEYIpyE25wXTWbYeHOZcaKgA.jpg",
+        "categoria": "general",
+        "description": "Cera de soja y coco con 4 aromas amaderados. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
+        "brand": "AMORXIAO",
+        "gtin": "",
+        "mpn": ""
+    },
+    {
         "id": 33115,
         "date": "2026-12-17T16:30:12+00:00",
         "title": "Colon Limpialavadoras - Limpia la lavadora y elimina malos olores, Megapack de 3 usos, 250 ml Paquete de 3, 3 Unidades",
@@ -1483,20 +1498,5 @@
         "brand": "TRIXIE Bote",
         "gtin": "",
         "mpn": ""
-    },
-    {
-        "id": 32985,
-        "date": "2026-12-17T10:00:13+00:00",
-        "title": "Tommy Hilfiger LW Down Knit Mix Jacket Ww0ww51095 - Chaquetas de plumón (See Marfil), color blanco",
-        "price": "48.71 €",
-        "old_price": "229.90 €",
-        "discount": "",
-        "amazon_url": "https://www.amazon.es/dp/B0FVXSHQ9M?tag=gangas029-21",
-        "image": "https://cdn4.telesco.pe/file/Upghgabq28NUl82l9yaqDb1er2XnvhKUwBLgbdfKV-M62iNbcooDl4lDODFceLt0gRx77sJ7AyLHOohToezMcWDO2Ukyu7StFekWvf6Qe2Pz1v9081gbRF5kwQv1Q1dpIqcAQhDAt_u_KllQBeP3c6HP0yh2elKrS2mw_QFflHLRIQixOFnACF84lvvWAW_GshLFykMCyyYob_dHYe4dlgJo9oR9G4NGW98lck6apaMSq1GSdoYITwoxQkaYxHZ6HUTb7tbN5DpdETo77YodHDIp5XH-Gt227C6eVBGWP4ax07BwVzUS8VGBReGezoVFNE7K83qwuwG_-PqUFWZL-w.jpg",
-        "categoria": "ropa-y-calzado",
-        "description": "Publicidad/Enlace afiliado El precio puede cambiar. Canal: https://t.me/GangasOfertasChollos Categorías: https://t.me/GangasOfertasChollosCat",
-        "brand": "Tommy Hilfiger",
-        "gtin": "",
-        "mpn": "Ww0ww51095"
     }
 ]
