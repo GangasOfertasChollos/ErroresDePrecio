@@ -10,7 +10,6 @@ falta una sesion real de x.com: eso se prueba a mano con
 `python3 publicacion_x/publicar_x.py --revisar`.
 """
 import importlib.util
-import html
 import json
 import os
 import shutil
@@ -61,6 +60,8 @@ check("texto normal cuenta 1 por caracter", px.longitud_post("hola") == 4, px.lo
 check("la URL cuenta como 23", px.longitud_post("https://a.com/xyz") == 23, px.longitud_post("https://a.com/xyz"))
 check("URL y texto se suman", px.longitud_post("a https://a.com/b") == 2 + 23, px.longitud_post("a https://a.com/b"))
 check("el emoji cuenta como 2", px.longitud_post("\U0001f5a4") == 2, px.longitud_post("\U0001f5a4"))
+check("el check verde cuenta como 2", px.longitud_post("\u2705") == 2, px.longitud_post("\u2705"))
+check("el aspa roja cuenta como 2", px.longitud_post("\u274c") == 2, px.longitud_post("\u274c"))
 check("la letra acentuada cuenta como 1", px.longitud_post("\u00e1") == 1, px.longitud_post("\u00e1"))
 check("el euro cuenta como 1", px.longitud_post("39,01 \u20ac") == 7, px.longitud_post("39,01 \u20ac"))
 check("el limite es 280", px.LIMITE_POST == 280, px.LIMITE_POST)
@@ -116,6 +117,15 @@ check("lleva hashtags", "#Amazon" in texto, texto)
 check("el hashtag de la categoria", "#Moda" in texto, texto)
 preguntas_en_texto = [p for p in px.PREGUNTAS if p in texto]
 check("lleva una pregunta de la lista", len(preguntas_en_texto) == 1, preguntas_en_texto)
+check("el precio actual lleva el check verde", "\u2705 Ahora: 39,01 \u20ac" in texto, texto)
+check("el precio anterior lleva el aspa roja", "\u274c Antes: 99,00 \u20ac" in texto, texto)
+check("el descuento lleva la bolsa de dinero", "\U0001f4b0 Descuento: -61%" in texto, texto)
+check("las tres lineas van en el orden pedido",
+      texto.index("\u2705 Ahora:") < texto.index("\u274c Antes:")
+      < texto.index("\U0001f4b0 Descuento:"), texto)
+check("cada dato va en su propia linea",
+      "\u2705 Ahora: 39,01 \u20ac\n\u274c Antes: 99,00 \u20ac\n"
+      "\U0001f4b0 Descuento: -61%" in texto, texto)
 if preguntas_en_texto:
     pregunta = preguntas_en_texto[0]
     check("el precio actual va primero", texto.index("Ahora:") < texto.index(pregunta), texto)
@@ -126,6 +136,8 @@ if preguntas_en_texto:
     check("la pregunta va antes del titulo", texto.index(pregunta) < texto.index("DKNY"), texto)
     check("la descripcion va despues de la pregunta",
           texto.index("Elegancia") > texto.index(pregunta), texto)
+    check("la descripcion va despues del bloque de precios",
+          texto.index("Elegancia") > texto.index("\U0001f4b0 Descuento:"), texto)
     check("el enlace queda al final", texto.rstrip().endswith("gangas029-21"), texto)
 check("dos preguntas seguidas no se repiten",
       px.pregunta_aleatoria() != px.pregunta_aleatoria())
@@ -202,7 +214,7 @@ pobre["discount"] = ""
 pobre["description"] = ""
 texto_pobre = px.componer_post(pobre)
 check("se arma igualmente", px.longitud_post(texto_pobre) <= 280, texto_pobre)
-check("sin la linea de precios", "\U0001f4b8" not in texto_pobre, texto_pobre)
+check("sin la linea de precios", "\u2705" not in texto_pobre, texto_pobre)
 check("con el enlace", "gangas029-21" in texto_pobre, texto_pobre)
 
 print("\n== 8. El catalogo de verdad: todas las ofertas caben ==")
@@ -221,6 +233,33 @@ if catalogo.exists():
           not respuestas_largas, respuestas_largas[:2])
 else:
     print("  (sin data/general.json, se salta)")
+
+print("\n== 8b. En X solo se publican ofertas con mas del 50% de descuento ==")
+check("el umbral por defecto es el 50%", px.X_DESCUENTO_MINIMO == 50, px.X_DESCUENTO_MINIMO)
+base_x = {"id": 20001, "title": "Producto de prueba",
+          "amazon_url": "https://www.amazon.es/dp/B0F9B3BKZ4"}
+
+
+def pasa(oferta):
+    return bool(px.seleccionar_pendientes([dict(base_x, **oferta)], {}, 0))
+
+
+check("un 61% se publica", pasa({"discount": "-61%"}) is True)
+check("un 51% se publica", pasa({"discount": "-51%"}) is True)
+check("un 50% justo se queda fuera", pasa({"discount": "-50%"}) is False)
+check("un 49% se queda fuera", pasa({"discount": "-49%"}) is False)
+check("sin descuento y sin precios se queda fuera", pasa({}) is False)
+check("el descuento se calcula con los dos precios",
+      pasa({"price": "39.01 \u20ac", "old_price": "99.00 \u20ac"}) is True)
+check("los precios de la descripcion tambien cuentan",
+      pasa({"price": "", "old_price": "",
+            "description": "Precio recomendado: 99,00 \u20ac 39,01 \u20ac"}) is True)
+check("un descuento calculado del 50% no pasa",
+      pasa({"price": "50,00 \u20ac", "old_price": "100,00 \u20ac"}) is False)
+calculada = px.componer_post(dict(base_x, price="39.01 \u20ac",
+                                  old_price="99.00 \u20ac"))
+check("si falta el campo, el descuento se calcula y se muestra",
+      "\U0001f4b0 Descuento: -61%" in calculada, calculada)
 
 print("\n== 9. Estado: no se publica dos veces la misma oferta ==")
 tmp = Path(tempfile.mkdtemp())
@@ -376,17 +415,59 @@ check("un enlace de invitacion no lleva id de mensaje",
       px._url_publica_oferta({"id": 12634}) == "")
 px.CANAL_TELEGRAM = canal_original
 
-pagina = ('<meta property="og:image" '
-          'content="https://cdn4.telesco.pe/file/AB.jpg?x=1&amp;y=2">')
-coincidencia = (px.RE_OG_IMAGE.search(pagina) or px.RE_OG_IMAGE_ALT.search(pagina))
-check("el og:image se saca de la pagina",
-      coincidencia and html.unescape(coincidencia.group(1))
-      == "https://cdn4.telesco.pe/file/AB.jpg?x=1&y=2", coincidencia)
-pagina_al_reves = ('<meta content="https://cdn4.telesco.pe/file/CD.jpg" '
-                   'property="og:image">')
-coincidencia = (px.RE_OG_IMAGE.search(pagina_al_reves)
-                or px.RE_OG_IMAGE_ALT.search(pagina_al_reves))
-check("el og:image se saca aunque el orden cambie",
+pagina = ('<div class="tgme_widget_message_user"><img '
+          'src="https://cdn4.telesco.pe/file/AVATAR.jpg"></div>'
+          '<div class="tgme_widget_message" data-post="GangasOfertasChollos/12634">'
+          '<div class="tgme_widget_message_text"><i class="emoji" '
+          'style="background-image:url('
+          "'//telegram.org/img/emoji/40/F09F87AAF09F87B8.png')\"></i></div>"
+          '<a class="tgme_widget_message_photo_wrap" '
+          'href="https://t.me/GangasOfertasChollos/12634" '
+          'style="width:320px;background-image:url('
+          "'https://cdn4.telesco.pe/file/OFERTA.jpg?x=1&amp;y=2')"
+          '"></a></div>'
+          '<div class="tgme_widget_message" data-post="GangasOfertasChollos/12635">'
+          '<a class="tgme_widget_message_photo_wrap" '
+          'href="https://t.me/GangasOfertasChollos/12635" '
+          "style=\"background-image:url('https://cdn4.telesco.pe/file/OTRA.jpg')\""
+          '></a></div>')
+check("la foto se saca del bloque del mensaje",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "12634")
+      == "https://cdn4.telesco.pe/file/OFERTA.jpg?x=1&y=2",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "12634"))
+check("la foto del mensaje no es la del perfil",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "12634")
+      != "https://cdn4.telesco.pe/file/AVATAR.jpg")
+check("cada mensaje lleva su propia foto",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "12635")
+      == "https://cdn4.telesco.pe/file/OTRA.jpg",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "12635"))
+check("si el mensaje no esta en la vista previa no hay foto",
+      px._foto_de_html(pagina, "GangasOfertasChollos", "99999") == "")
+
+px.CANAL_TELEGRAM = "https://t.me/GangasOfertasChollos"
+check("la vista previa es la de t.me/s/",
+      px._url_previa_oferta({"id": 12634})
+      == "https://t.me/s/GangasOfertasChollos/12634",
+      px._url_previa_oferta({"id": 12634}))
+px.CANAL_TELEGRAM = canal_original
+
+perfil_original = px._FOTO_PERFIL
+px._FOTO_PERFIL = b'bytes-del-perfil'
+check("la foto de perfil se reconoce",
+      px._es_foto_de_perfil(b'bytes-del-perfil'))
+check("una foto de oferta no se confunde con el perfil",
+      not px._es_foto_de_perfil(b'bytes-de-la-oferta'))
+px._FOTO_PERFIL = b''
+check("sin foto de perfil no hay con que comparar",
+      not px._es_foto_de_perfil(b'bytes-de-la-oferta'))
+px._FOTO_PERFIL = perfil_original
+
+pagina_antigua = ('<meta content="https://cdn4.telesco.pe/file/CD.jpg" '
+                  'property="og:image">')
+coincidencia = (px.RE_OG_IMAGE.search(pagina_antigua)
+                or px.RE_OG_IMAGE_ALT.search(pagina_antigua))
+check("el og:image del canal se saca aunque el orden cambie",
       coincidencia and coincidencia.group(1) == "https://cdn4.telesco.pe/file/CD.jpg",
       coincidencia)
 
@@ -405,6 +486,89 @@ check("la imagen va en media_entities",
       variables["media"]["media_entities"][0]["media_id"] == "123", variables)
 check("la imagen lleva tagged_users",
       variables["media"]["media_entities"][0].get("tagged_users") == [], variables)
+
+print("\n== 18. Tendencias del dia: hashtag con una de las 3 primeras ==")
+check("una tendencia con # se conserva",
+      px._hashtag_de_tendencia("#AgropopularNavidad") == "#AgropopularNavidad",
+      px._hashtag_de_tendencia("#AgropopularNavidad"))
+check("una tendencia con espacios se une en CamelCase",
+      px._hashtag_de_tendencia("Feliz Navidad") == "#FelizNavidad",
+      px._hashtag_de_tendencia("Feliz Navidad"))
+check("los acentos se conservan",
+      px._hashtag_de_tendencia("D\u00eda de la Madre") == "#D\u00edaDeLaMadre",
+      px._hashtag_de_tendencia("D\u00eda de la Madre"))
+check("letras y numeros se mantienen",
+      px._hashtag_de_tendencia("GH VIP 18D") == "#GHVIP18D",
+      px._hashtag_de_tendencia("GH VIP 18D"))
+check("una tendencia solo de numeros no vale",
+      px._hashtag_de_tendencia("2026") == "", px._hashtag_de_tendencia("2026"))
+check("una tendencia vacia no vale", px._hashtag_de_tendencia("") == "")
+check("una tendencia demasiado larga no vale",
+      px._hashtag_de_tendencia("a" * 50) == "")
+
+check("solo se elige entre las 3 primeras",
+      px.elegir_hashtag_tendencia(["2026", "", "Diane", "Cuarta"]) == "#Diane",
+      px.elegir_hashtag_tendencia(["2026", "", "Diane", "Cuarta"]))
+elegido = px.elegir_hashtag_tendencia(["Feliz Navidad", "Diane", "GH VIP 18D"])
+check("el elegido sale de las 3 primeras",
+      elegido in ("#FelizNavidad", "#Diane", "#GHVIP18D"), elegido)
+check("no se repite un hashtag que ya esta en el post",
+      px.elegir_hashtag_tendencia(["#Moda", "#Chollos", "Diane"],
+                                  ["#Amazon", "#Chollos", "#Moda"]) == "#Diane")
+check("si las 3 ya estan repetidas no se anade nada",
+      px.elegir_hashtag_tendencia(["#Amazon", "#Chollos", "2026"],
+                                  ["#Amazon", "#Chollos"]) == "")
+
+con_tendencia = px.componer_post(OFERTA, hashtag_tendencia="#FelizNavidad")
+check("el post lleva el hashtag de la tendencia",
+      "#FelizNavidad" in con_tendencia, con_tendencia)
+check("el post con tendencia sigue cabiendo",
+      px.longitud_post(con_tendencia) <= 280, px.longitud_post(con_tendencia))
+check("no se duplica el hashtag de categoria si es la tendencia",
+      px._hashtags_de(OFERTA, "#Moda").count("#Moda") == 1,
+      px._hashtags_de(OFERTA, "#Moda"))
+check("el post largo con tendencia tambien cabe",
+      px.longitud_post(px.componer_post(larga, hashtag_tendencia="#FelizNavidad")) <= 280,
+      px.longitud_post(px.componer_post(larga, hashtag_tendencia="#FelizNavidad")))
+if catalogo.exists():
+    con_tendencia_catalogo = [o for o in ofertas
+                              if px.longitud_post(px.componer_post(
+                                  o, incluir_enlaces=False, hashtag_tendencia="#FelizNavidad")) > 280]
+    check(f"las {len(ofertas)} ofertas caben con hashtag de tendencia",
+          not con_tendencia_catalogo, con_tendencia_catalogo[:2])
+
+tendencias_original = px.tendencias_del_dia
+try:
+    px.tendencias_del_dia = lambda cantidad=3: ["#Amazon", "2026", "Feliz Navidad"]
+    check("para la oferta se salta los hashtags repetidos",
+          px._hashtag_tendencia_para_oferta(OFERTA) == "#FelizNavidad",
+          px._hashtag_tendencia_para_oferta(OFERTA))
+    px.tendencias_del_dia = lambda cantidad=3: []
+    check("sin tendencias no se anade hashtag",
+          px._hashtag_tendencia_para_oferta(OFERTA) == "")
+finally:
+    px.tendencias_del_dia = tendencias_original
+
+peticion_original = px._peticion
+try:
+    def _peticion_falsa(url, **kwargs):
+        datos = [{"trends": [
+            {"name": "Promocionado", "promoted_content": "x"},
+            {"name": "#Uno"}, {"name": "Dos Tres"},
+            {"name": "#Cuatro"}, {"name": "#Quinto"}]}]
+        return px.Respuesta(200, json.dumps(datos).encode("utf-8"), {})
+    px._peticion = _peticion_falsa
+    check("se leen las 3 primeras tendencias sin promocionadas",
+          px.tendencias_del_dia(3) == ["#Uno", "Dos Tres", "#Cuatro"],
+          px.tendencias_del_dia(3))
+
+    def _peticion_fallida(url, **kwargs):
+        raise ConnectionError("sin red")
+    px._peticion = _peticion_fallida
+    check("si falla la red no hay tendencias y no se rompe",
+          px.tendencias_del_dia(3) == [], px.tendencias_del_dia(3))
+finally:
+    px._peticion = peticion_original
 
 print("\n" + "=" * 56)
 print("TODO CORRECTO" if fallos == 0 else f"{fallos} FALLOS")

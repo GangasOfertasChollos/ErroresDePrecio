@@ -227,6 +227,57 @@ git commit -m "Actualizar ofertas"
 git push
 ```
 
+## Ubuntu proot-distro (Termux/Android)
+
+El bot funciona igual dentro de un Ubuntu de `proot-distro`, pero hay varias
+cosas que en Android no son opcionales:
+
+```bash
+pkg install proot-distro git
+proot-distro install ubuntu
+proot-distro login ubuntu
+
+apt update && apt install -y python3 python3-venv git ca-certificates tzdata openssh-client
+git clone <repo> ~/ErroresDePrecio
+cd ~/ErroresDePrecio
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env && nano .env
+python bot.py
+```
+
+- **El repo va en `~/` dentro del proot, nunca en `/sdcard`.** El
+  almacenamiento compartido de Android no respeta los locks de SQLite (la
+  sesión de Telethon), no conserva permisos y no permite ejecutar. El bot lo
+  avisa al arrancar.
+- **No hay systemd.** `systemctl` no existe en proot-distro. Para dejarlo
+  corriendo: `pkg install tmux`, `tmux new -s bot` y dentro `python bot.py`.
+  Para que Android no lo mate: `termux-wake-lock` y quita Termux de la
+  optimización de batería.
+- **Credenciales de git.** `AUTO_PUBLICAR=1` necesita hacer push sin que nadie
+  teclee nada:
+  - token en la URL: `git remote set-url origin https://<token>@github.com/usuario/repo.git`
+  - o SSH: `ssh-keygen -t ed25519`, añade la pública a GitHub y
+    `chmod 600 ~/.ssh/id_ed25519`.
+
+  El bot ejecuta git con `GIT_TERMINAL_PROMPT=0`: si falta la credencial falla
+  y lo explica en el log, en vez de quedarse colgado esperando.
+- **Reloj.** Pon `TZ=Europe/Madrid` en el `.env` (o `dpkg-reconfigure tzdata`),
+  o las horas del log no serán las de España.
+- **Log.** Por defecto rota a 5 MB y guarda 3 copias. Con `LOG_LEVEL=DEBUG`
+  vuelve el detalle de antes.
+
+Si el proceso se cae, este bucle lo levanta solo (dentro de tmux):
+
+```bash
+while true; do python bot.py; echo "bot parado, reinicio en 10 s"; sleep 10; done
+```
+
+Solo puede haber una instancia a la vez: el bot crea `bot.lock` y aborta si ya
+hay otra. Así dos ventanas de tmux no se pelean por la sesión de Telegram ni
+por los JSON.
+
 ## Publicar en X (Twitter)
 
 `publicacion_x/publicar_x.py` publica las ofertas del catálogo en X. **No usa la API de pago**
@@ -283,12 +334,20 @@ al iniciar sesión.
 
 ### Cómo es el post
 
-El orden es fijo: primero el precio actual, el anterior y el descuento; luego
-una pregunta aleatoria (`¿Qué te parece?`, `¿Lo vas a dejar pasar?`,
-`¿Te atreves?` y unas cuantas más); después el título con la descripción; y al
-final los hashtags. Un post se recorta a los 280 caracteres que cuenta X (las
-URLs valen 23, los emojis valen dos). Si la descripción no cabe, se recorta
-antes de quitarla; si aun así no cabe, se acorta el título.
+El orden es fijo: primero el precio actual precedido de un check verde (✅),
+debajo el precio anterior con un aspa roja (❌) y debajo el descuento con una
+bolsa de dinero (💰), cada uno en su propia línea; luego una pregunta aleatoria
+(`¿Qué te parece?`, `¿Lo vas a dejar pasar?`, `¿Te atreves?` y unas cuantas
+más); después el título con la descripción; y al final los hashtags. Un post se
+recorta a los 280 caracteres que cuenta X (las URLs valen 23, los emojis valen
+dos). Si la descripción no cabe, se recorta antes de quitarla; si aun así no
+cabe, se acorta el título.
+
+**En X solo se publican ofertas con más del 50 % de descuento.** Las que no
+llegan a ese umbral o de las que no se puede deducir el descuento se quedan
+fuera. El umbral se cambia con `X_DESCUENTO_MINIMO` (`0` desactiva el filtro);
+el descuento se lee de `discount` y, si falta, se calcula con `price` y
+`old_price` o con los precios que traiga la descripción.
 
 **Los enlaces no van en el post principal: van en una respuesta al propio
 post.** X resta alcance a los posts que llevan enlaces, así que el enlace de
@@ -321,6 +380,20 @@ Del catálogo que ya construye `bot.py`: `data/general.json` (feed global) o
 `data/<categoria>.json` con `--categoria`. El script no vuelve a rastrear
 nada, ni Telegram ni Amazon: solo formatea lo que ya está scraped y lo
 publica.
+
+### Solo ofertas con más del 50 % de descuento
+
+`seleccionar_pendientes` descarta las ofertas que no superan
+`X_DESCUENTO_MINIMO` (50 por defecto, así que entra a partir del 51 %), las que
+no tienen descuento conocido y las que ya se publicaron. El porcentaje sale de
+`discount` y, si ese campo falta, se calcula con `price`/`old_price` o con el
+`Precio recomendado: X Y` que la descripción trae de Telegram. Es el mismo
+número que se enseña en el post, así que el filtro nunca deja pasar una oferta
+con un descuento distinto del que anuncia.
+
+Con el catálogo actual, esto reduce bastante el ritmo de publicación: solo unas
+pocas ofertas de cada 100 llegan al 51 %. Si se quiere volver a publicar todo,
+`X_DESCUENTO_MINIMO=0`.
 
 ### La sesión
 
@@ -553,20 +626,23 @@ Los mensajes del canal tienen una estructura fija que el bot aprovecha, porque
 es más fiable que buscar números sueltos:
 
 ```
-🩹 VANSKIVA – Parche de silicona para cicatrices 4 cm x 1,5 m
+✅ Ahora: 13,99 €
+❌ Antes: 25,99 €
+💰 Descuento: -46 %
 
-💸 Ahora: 13,99 €
-🏷️ Antes: 25,99 €
-📉 Descuento: -46 %
-💰 Ahorras: 12,00 €
-🔗
+🔥 VANSKIVA – Parche de silicona para cicatrices 4 cm x 1,5 m
 
-https://www.amazon.es/dp/B0GCQX9YY4?tag=gangas054-21
+📝 Descripción: Parche reutilizable, recortable e impermeable...
+
+🔗 https://www.amazon.es/dp/B0GCQX9YY4?tag=gangas054-21
 ```
 
-De ahí se extraen el título, el precio de oferta (`price`), el precio original
-(`old_price`), el descuento (`discount`) y el enlace. Se aceptan tanto el
-enlace directo como los acortadores `amzn.to`, `amzn.eu` y `amzlink.to`.
+El bloque de precios va siempre arriba y en ese orden: precio actual (check
+verde), precio anterior (aspa roja) y descuento (bolsa de dinero). Después van
+el título, la descripción y los enlaces. De ahí se extraen el título, el precio
+de oferta (`price`), el precio original (`old_price`), el descuento
+(`discount`) y el enlace. Se aceptan tanto el enlace directo como los
+acortadores `amzn.to`, `amzn.eu` y `amzlink.to`.
 
 ### Los campos que van a schema.org
 
@@ -855,7 +931,13 @@ Todo en `.env` (ver `.env.example`):
 | `TIMEOUT_UNFURL` | `15` | Segundos de espera al pedir la miniatura |
 | `AUTO_PUBLICAR` | `0` | Publica `data/` en git automáticamente |
 | `GIT_REMOTO` / `GIT_RAMA` | `origin` / `main` | Destino del push |
+| `GIT_USUARIO` / `GIT_CORREO` | `gangasofertaschollos` / `gangasofertaschollos@users.noreply.github.com` | Identidad de los commits del bot |
 | `PUBLICAR_CADA_SEGUNDOS` | `60` | Frecuencia máxima de publicación |
+| `LOG_LEVEL` | `INFO` | Nivel de `bot.log` (`DEBUG` para depurar) |
+| `LOG_MAX_BYTES` / `LOG_BACKUPS` | `5242880` / `3` | Rotación de `bot.log` (`0` en el tamaño la desactiva) |
+| `TZ` | — | Zona horaria del log (`Europe/Madrid` en proot/Termux) |
+| `TG_REINTENTOS_CONEXION` / `TG_ESPERA_REINTENTO` | `5` / `2` | Reintentos de conexión con Telegram y espera entre ellos |
+| `TG_REINTENTOS_PETICION` / `TG_TIMEOUT` | `5` / `30` | Reintentos por petición y segundos de espera |
 | `GRUPO_DESTINO_ID` | `-1004484167619` | Grupo foro al que reenvía `reenvioCategorias.py` |
 | `SESSION_NAME` | `sesion_reenvio` | Sesión de Telethon del reenvío (separada de la del bot) |
 | `REENVIO_SIMULADO` | `0` | Clasifica sin enviar nada (equivale a `--simulado`) |

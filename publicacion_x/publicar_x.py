@@ -55,6 +55,15 @@ El post principal va sin enlaces: se publican en una respuesta al propio post,
 porque X resta alcance a los posts que llevan enlaces. Con --enlace-en-post
 vuelven al post principal.
 
+Solo se publican ofertas con MAS del 50% de descuento. El umbral se puede
+cambiar con X_DESCUENTO_MINIMO (0 desactiva el filtro). Las ofertas de las que
+no se puede deducir el descuento tambien se quedan fuera.
+
+Antes de publicar cada post se consultan las 3 tendencias principales de X y
+se anade un hashtag con una de ellas. El pais se elige con X_TENDENCIAS_WOEID
+(766273 = Espana por defecto; 1 = mundial) y se puede desactivar con
+X_TENDENCIAS=0. Si X no devuelve tendencias, el post sale igualmente.
+
 Las franjas se leen en la zona X_ZONA (Europe/Madrid por defecto), no en la
 hora del sistema: en Termux el reloj suele estar en UTC. Para dejarlo corriendo
 en Android: termux-wake-lock y tmux o nohup. El proceso ignora SIGHUP, asi que
@@ -222,6 +231,17 @@ TIMEOUT         = _leer_int('X_TIMEOUT', 30)
 CON_IMAGEN      = _leer_bool('X_CON_IMAGEN', True)
 SOLO_ID_MIN     = _leer_int('X_SOLO_ID_MIN', 0)      # solo ofertas con id > este
 
+# En X solo se publican ofertas con MAS de este descuento. Por defecto 50, es
+# decir, del 51% en adelante: un 50% justo no entra. Con 0 o menos el filtro
+# se desactiva y se publica cualquier oferta con descuento conocido, que es el
+# comportamiento de antes.
+#
+# El descuento se lee del campo `discount` del catalogo y, si falta, se calcula
+# con `price` y `old_price` (o con los precios que traiga la descripcion). Las
+# ofertas de las que no se puede deducir el descuento se quedan fuera: sin
+# descuento no se puede demostrar que sean un chollo.
+X_DESCUENTO_MINIMO = _leer_int('X_DESCUENTO_MINIMO', 50)
+
 # Franjas horarias de la publicacion programada: una oferta en cada una.
 # Se pueden cambiar en el .env con X_HORAS="08:00,12:00,17:00,21:00".
 _horas_env = str(os.getenv('X_HORAS', '') or '').strip()
@@ -306,6 +326,10 @@ PLANTILLA_RESPUESTA = (
 )
 
 HASHTAGS_BASE = os.getenv('X_HASHTAGS', '#Amazon #Chollos').strip()
+# Antes de cada post se miran las 3 tendencias principales de X y se anade un
+# hashtag con una de ellas. WOEID 766273 es Espana y 1 es mundial.
+USAR_TENDENCIAS = _leer_bool('X_TENDENCIAS', True)
+TENDENCIAS_WOEID = _leer_int('X_TENDENCIAS_WOEID', 766273)
 HASHTAGS_CATEGORIA = {
     'ropa-y-calzado':           '#Moda',
     'gaming-consolas':          '#Gaming',
@@ -383,12 +407,18 @@ MAX_IMAGEN = 5 * 1024 * 1024
 # Cada segmento de la subida va en 4 MB, por debajo del limite de X.
 SEGMENTO = 4 * 1024 * 1024
 
-# La pagina publica de un mensaje de Telegram expone su miniatura en
-# og:image. Es la misma via que usa bot.py al guardar la oferta.
+# La vista previa publica del canal (t.me/s/<canal>/<id>) trae cada mensaje con
+# su foto en un `background-image`. La pagina del mensaje (t.me/<canal>/<id>)
+# ya no lleva el post: es un widget que lo carga por JavaScript y su og:image
+# es la foto de perfil del canal, no la de la oferta. Por eso la imagen se
+# busca en la vista previa y no en el og:image de la pagina del mensaje.
 RE_OG_IMAGE = re.compile(
     r'property=["\']og:image["\'][^>]*content=["\']([^"\']+)', re.I)
 RE_OG_IMAGE_ALT = re.compile(
     r'content=["\']([^"\']+)["\'][^>]*property=["\']og:image', re.I)
+RE_FOTO_MENSAJE = re.compile(
+    r'class="[^"]*tgme_widget_message_(?:photo_wrap|video_thumb)[^"]*"[^>]*?'
+    r'background-image:\s*url\([\'"]?([^\'")\s]+)', re.I)
 
 
 # ─────────────────────────────────────────────
@@ -966,35 +996,83 @@ def _tipo_imagen(datos):
     return 'image/jpeg', 'jpg'
 
 
-def _url_publica_oferta(oferta):
-    """URL publica del mensaje en el canal: https://t.me/<canal>/<id>.
+def _canal_publico():
+    """@usuario del canal, sin arroba, si su enlace es publico.
 
-    Devuelve '' si no se puede construir. Los enlaces de invitacion
-    (t.me/+hash) y los de canal privado (t.me/c/...) no llevan id de mensaje
-    en la ruta, asi que no sirven para esto.
+    Devuelve '' con los enlaces de invitacion (t.me/+hash) y con los de canal
+    privado (t.me/c/...): no llevan nombre y no sirven para armar la pagina
+    publica del mensaje.
     """
-    identificador = str(oferta.get('id') or '').strip()
-    if not identificador.isdigit():
-        return ''
     partes = urllib.parse.urlparse(CANAL_TELEGRAM.rstrip('/'))
     if partes.netloc.lower() not in ('t.me', 'telegram.me'):
         return ''
     nombre = partes.path.strip('/')
     if not nombre or nombre.startswith('+') or nombre.startswith('c/'):
         return ''
+    return nombre
+
+
+def _url_publica_oferta(oferta):
+    """URL publica del mensaje en el canal: https://t.me/<canal>/<id>.
+
+    Devuelve '' si no se puede construir.
+    """
+    identificador = str(oferta.get('id') or '').strip()
+    if not identificador.isdigit():
+        return ''
+    nombre = _canal_publico()
+    if not nombre:
+        return ''
     return f'https://t.me/{nombre}/{identificador}'
 
 
-def _og_image_de_mensaje(oferta):
-    """URL vigente de la imagen, sacada de la pagina del mensaje en t.me.
+def _url_previa_oferta(oferta):
+    """Vista previa publica del mensaje: https://t.me/s/<canal>/<id>.
 
-    Las URLs `cdn4.telesco.pe` que guarda bot.py en el JSON dejan de existir
-    a los pocos dias (devuelven 404), pero la pagina publica del mensaje
-    sigue viva y expone la miniatura en su og:image. Es la misma via que usa
-    bot.py al crear la oferta.
+    Es la unica pagina de t.me que trae la foto del mensaje: la del mensaje
+    (sin /s/) es un widget que carga el post por JavaScript y solo expone la
+    foto de perfil del canal en su og:image.
     """
     url = _url_publica_oferta(oferta)
     if not url:
+        return ''
+    return url.replace('https://t.me/', 'https://t.me/s/', 1)
+
+
+def _foto_de_html(pagina, canal, identificador):
+    """Saca la URL de la foto de un mensaje de la vista previa del canal.
+
+    En `t.me/s/<canal>/<id>` cada mensaje va en un bloque que empieza por
+    `data-post="<canal>/<id>"` y su foto va en el `background-image` del enlace
+    `tgme_widget_message_photo_wrap` (o del `video_thumb`, si es un video). Se
+    busca el bloque del mensaje pedido, no la primera imagen de la pagina: la
+    primera es la foto de perfil del canal. Y dentro del bloque se busca el
+    enlace de la foto, no el primer `background-image`: los emojis del texto
+    tambien lo usan.
+    """
+    referencia = f'data-post="{canal}/{identificador}"'
+    inicio = pagina.lower().find(referencia.lower())
+    if inicio < 0:
+        return ''
+    siguiente = pagina.lower().find('data-post="', inicio + len(referencia))
+    bloque = pagina[inicio:siguiente if siguiente >= 0 else len(pagina)]
+    coincidencia = RE_FOTO_MENSAJE.search(bloque)
+    if not coincidencia:
+        return ''
+    return html.unescape(coincidencia.group(1))
+
+
+def _foto_de_mensaje(oferta):
+    """URL vigente de la foto de la oferta, sacada de t.me/s/<canal>/<id>.
+
+    Las URLs `cdn4.telesco.pe` que guarda bot.py en el JSON dejan de existir a
+    los pocos dias (devuelven 404), pero la vista previa del canal las renueva
+    y trae siempre la foto del mensaje.
+    """
+    canal = _canal_publico()
+    identificador = str(oferta.get('id') or '').strip()
+    url = _url_previa_oferta(oferta)
+    if not url or not canal or not identificador.isdigit():
         return ''
     try:
         respuesta = _peticion(url, cabeceras={
@@ -1003,39 +1081,92 @@ def _og_image_de_mensaje(oferta):
             'Accept-Language': 'es-ES,es;q=0.9',
         })
     except ConnectionError as error:
-        log.warning(f"  No se pudo pedir la pagina del mensaje: {error}")
+        log.warning(f"  No se pudo pedir la vista previa del mensaje: {error}")
         return ''
     if not respuesta.ok():
         log.warning(f"  t.me devolvio HTTP {respuesta.estado} para {url}")
         return ''
+    foto = _foto_de_html(respuesta.texto, canal, identificador)
+    if not foto:
+        log.warning(f"  La vista previa de {url} no trae foto del mensaje")
+    return foto
+
+
+# Bytes de la foto de perfil del canal. Se leen una vez por ejecucion.
+_FOTO_PERFIL = None
+
+
+def _foto_de_perfil():
+    """Bytes de la foto de perfil del canal, para no publicarla por error.
+
+    Cuando Telegram no da la foto de un mensaje, la pagina del mensaje
+    (`t.me/<canal>/<id>`) devuelve en su og:image la foto del canal, y algunas
+    ofertas del catalogo la llevan guardada en `image`. Comparar los bytes con
+    los de la foto de perfil evita publicar el avatar como si fuera la oferta.
+
+    Devuelve b'' si no se puede leer: en ese caso no hay con que comparar.
+    """
+    global _FOTO_PERFIL
+    if _FOTO_PERFIL is not None:
+        return _FOTO_PERFIL
+    _FOTO_PERFIL = b''
+    canal = _canal_publico()
+    if not canal:
+        return _FOTO_PERFIL
+    try:
+        respuesta = _peticion(f'https://t.me/{canal}', cabeceras={
+            'User-Agent': USER_AGENT,
+            'Accept': 'text/html,application/xhtml+xml',
+            'Accept-Language': 'es-ES,es;q=0.9',
+        })
+    except ConnectionError as error:
+        log.warning(f"  No se pudo leer la foto de perfil del canal: {error}")
+        return _FOTO_PERFIL
+    if not respuesta.ok():
+        return _FOTO_PERFIL
     coincidencia = (RE_OG_IMAGE.search(respuesta.texto)
                     or RE_OG_IMAGE_ALT.search(respuesta.texto))
     if not coincidencia:
-        log.warning(f"  La pagina {url} no trae og:image")
-        return ''
-    return html.unescape(coincidencia.group(1))
+        return _FOTO_PERFIL
+    datos = _descargar_binario(html.unescape(coincidencia.group(1)))
+    if datos:
+        _FOTO_PERFIL = datos
+        log.info(f"  Foto de perfil del canal leida ({len(datos)} bytes)")
+    return _FOTO_PERFIL
+
+
+def _es_foto_de_perfil(datos):
+    """True si los bytes son la foto de perfil del canal."""
+    perfil = _foto_de_perfil()
+    return bool(perfil) and datos == perfil
 
 
 def _datos_imagen(oferta):
     """Bytes de la imagen de la oferta, o b'' si no hay ninguna valida.
 
-    Se intenta primero la pagina del mensaje en t.me, que da la URL vigente:
-    los enlaces `cdn4.telesco.pe` que guarda el JSON caducan a los pocos dias
-    y devuelven 404. Si t.me no responde, se usa la URL guardada como ultimo
-    recurso. Asi la imagen se publica igual aunque la oferta sea de hace
-    semanas.
+    Se pide primero a la vista previa del mensaje en t.me, que da la URL
+    vigente. Si no aparece, se usa la URL guardada como ultimo recurso, pero
+    descartando la foto de perfil del canal: hay ofertas del catalogo en las
+    que se guardo el avatar en vez de la foto del producto.
     """
-    url = _og_image_de_mensaje(oferta)
+    url = _foto_de_mensaje(oferta)
     if url:
         datos = _descargar_binario(url)
         if datos:
-            log.info(f"  Imagen recuperada de t.me ({len(datos)} bytes)")
-            return datos
-        log.info("  La imagen de t.me no se pudo descargar: se prueba la guardada")
+            if _es_foto_de_perfil(datos):
+                log.warning("  La imagen de t.me es la foto de perfil del canal: se descarta")
+            else:
+                log.info(f"  Imagen recuperada de t.me ({len(datos)} bytes)")
+                return datos
+        else:
+            log.info("  La imagen de t.me no se pudo descargar: se prueba la guardada")
     url = str(oferta.get('image') or '').strip()
     if url:
         datos = _descargar_binario(url)
         if datos:
+            if _es_foto_de_perfil(datos):
+                log.warning("  La imagen guardada es la foto de perfil del canal: se descarta")
+                return b''
             return datos
     return b''
 
@@ -1408,6 +1539,7 @@ def _peso_caracter(caracter):
         or 0xFE30 <= codigo <= 0xFE6F
         or 0xFF00 <= codigo <= 0xFF60
         or 0xFFE0 <= codigo <= 0xFFE6
+        or 0x2600 <= codigo <= 0x27BF
         or 0x1F300 <= codigo <= 0x1F64F
         or 0x1F680 <= codigo <= 0x1F6FF
         or 0x1F900 <= codigo <= 0x1F9FF
@@ -1486,12 +1618,122 @@ def _recortar(texto, maximo):
     return ''.join(salida).rstrip() + '…'
 
 
-def _hashtags_de(oferta):
+def _hashtags_de(oferta, hashtag_tendencia=''):
     etiquetas = [t for t in HASHTAGS_BASE.split() if t]
     etiqueta_categoria = HASHTAGS_CATEGORIA.get(oferta.get('categoria', ''), '')
     if etiqueta_categoria and etiqueta_categoria not in etiquetas:
         etiquetas.append(etiqueta_categoria)
+    if hashtag_tendencia:
+        etiqueta_tendencia = _hashtag_de_tendencia(hashtag_tendencia)
+        usadas = {e.casefold() for e in etiquetas}
+        if etiqueta_tendencia and etiqueta_tendencia.casefold() not in usadas:
+            etiquetas.append(etiqueta_tendencia)
     return ' '.join(etiquetas)
+
+
+_RE_TENDENCIA = re.compile(r'[^\w]+', re.UNICODE)
+
+
+def _hashtag_de_tendencia(nombre):
+    """Convierte una tendencia de X en un hashtag utilizable.
+
+    'Feliz Navidad' -> '#FelizNavidad'; '#GHVIP18D' -> '#GHVIP18D'.
+    Devuelve '' si no se puede sacar un hashtag decente (solo numeros,
+    demasiado corto o demasiado largo).
+    """
+    texto = str(nombre or '').strip().lstrip('#')
+    if not texto:
+        return ''
+    palabras = [p for p in _RE_TENDENCIA.split(texto) if p]
+    if not palabras:
+        return ''
+    # Un hashtag tiene que llevar alguna letra: solo numeros no aporta nada.
+    if not any(any(c.isalpha() for c in palabra) for palabra in palabras):
+        return ''
+    etiqueta = ''.join(palabra[0].upper() + palabra[1:] for palabra in palabras)
+    if len(etiqueta) < 2 or len(etiqueta) > 40:
+        return ''
+    return '#' + etiqueta
+
+
+def elegir_hashtag_tendencia(tendencias, existentes=()):
+    """Elige un hashtag de una de las 3 tendencias principales.
+
+    Descarta las tendencias que no dan un hashtag valido o cuyo hashtag ya
+    esta en el post (por ejemplo, si la tendencia es #Amazon o #Chollos).
+    Devuelve '' si ninguna de las tres sirve.
+    """
+    if isinstance(existentes, str):
+        existentes = existentes.split()
+    usados = {str(e).strip().casefold() for e in existentes if str(e).strip()}
+    candidatos = []
+    for nombre in list(tendencias or [])[:3]:
+        etiqueta = _hashtag_de_tendencia(nombre)
+        if not etiqueta or etiqueta.casefold() in usados:
+            continue
+        if etiqueta not in candidatos:
+            candidatos.append(etiqueta)
+    if not candidatos:
+        return ''
+    return random.choice(candidatos)
+
+
+def tendencias_del_dia(cantidad=3):
+    """Las `cantidad` tendencias principales de X, en orden.
+
+    Se usa el endpoint interno trends/place con la misma sesion que publica y
+    el pais de X_TENDENCIAS_WOEID (Espana por defecto). Si X no responde o
+    devuelve algo raro se avisa en el log y se devuelve []: el post sale
+    igualmente, sin hashtag de tendencia.
+    """
+    global BEARER
+    if not BEARER:
+        BEARER = str(_leer_cache().get('bearer', '') or '')
+    url = f'https://api.x.com/1.1/trends/place.json?id={TENDENCIAS_WOEID}'
+    try:
+        respuesta = _peticion(url, cabeceras=_cabeceras_x(json_body=False), intentos=2)
+    except ConnectionError as error:
+        log.warning(f"No se pudieron leer las tendencias de X: {error}")
+        return []
+    if not respuesta.ok():
+        log.warning(f"X devolvio HTTP {respuesta.estado} al pedir las tendencias")
+        return []
+    datos = respuesta.json()
+    if isinstance(datos, list) and datos:
+        datos = datos[0]
+    if not isinstance(datos, dict):
+        log.warning("La respuesta de tendencias de X no tiene el formato esperado")
+        return []
+    nombres = []
+    for tendencia in datos.get('trends') or []:
+        if not isinstance(tendencia, dict) or tendencia.get('promoted_content'):
+            continue
+        nombre = str(tendencia.get('name') or '').strip()
+        if nombre and nombre not in nombres:
+            nombres.append(nombre)
+        if len(nombres) >= cantidad:
+            break
+    if not nombres:
+        log.warning("X no devolvio tendencias")
+    else:
+        log.info(f"Tendencias principales: {', '.join(nombres[:cantidad])}")
+    return nombres[:cantidad]
+
+
+def _hashtag_tendencia_para_oferta(oferta):
+    """Un hashtag de las 3 tendencias principales que no repita los del post."""
+    if not USAR_TENDENCIAS:
+        return ''
+    tendencias = tendencias_del_dia(3)
+    if not tendencias:
+        return ''
+    existentes = _hashtags_de(oferta).split()
+    etiqueta = elegir_hashtag_tendencia(tendencias, existentes)
+    if etiqueta:
+        log.info(f"  Hashtag de tendencia: {etiqueta}")
+    else:
+        log.info("  Ninguna de las 3 tendencias da un hashtag utilizable")
+    return etiqueta
 
 
 # Preguntas que se intercalan entre los precios y la descripcion. Son las que
@@ -1567,6 +1809,70 @@ def _mismo_precio(uno, otro):
     return _precio_es(uno).replace(' ', '') == _precio_es(otro).replace(' ', '')
 
 
+def _numero_precio(texto):
+    """Convierte '1.299,00 €' en 1299.0. Devuelve None si no hay importe.
+
+    Acepta las dos convenciones de separador que aparecen en el catalogo y en
+    el texto libre de Telegram: '1.299,50' y '1,299.50'.
+    """
+    limpio = re.sub(r'[^\d.,]', '', str(texto or ''))
+    if not limpio:
+        return None
+    if ',' in limpio and '.' in limpio:
+        if limpio.rfind(',') > limpio.rfind('.'):
+            limpio = limpio.replace('.', '').replace(',', '.')
+        else:
+            limpio = limpio.replace(',', '')
+    elif ',' in limpio:
+        entero, _, decimal = limpio.rpartition(',')
+        limpio = f'{entero}.{decimal}' if len(decimal) == 2 else f'{entero}{decimal}'
+    elif '.' in limpio:
+        entero, _, decimal = limpio.rpartition('.')
+        limpio = f'{entero}.{decimal}' if len(decimal) == 2 else f'{entero}{decimal}'
+    try:
+        return float(limpio)
+    except ValueError:
+        return None
+
+
+def _precios_resueltos(oferta):
+    """(precio actual, precio anterior) en texto, con los respaldos del catalogo.
+
+    El catalogo suele traer los dos campos, pero hay ofertas antiguas a las que
+    les falta `old_price` y lo unico que queda es el "Precio recomendado: X Y"
+    que Telegram dejo escrito en la descripcion. El respaldo solo se usa si el
+    precio actual coincide, para no mezclar los precios de otra oferta.
+    """
+    desc_antes, desc_actual = _precios_de_descripcion(oferta.get('description') or '')
+    precio_bruto = (oferta.get('price') or '').strip()
+    precio_antes_bruto = (oferta.get('old_price') or '').strip()
+    if not precio_bruto and desc_actual:
+        precio_bruto = desc_actual
+    if not precio_antes_bruto and desc_antes:
+        if not oferta.get('price') or _mismo_precio(desc_actual, oferta.get('price')):
+            precio_antes_bruto = desc_antes
+    return _precio_es(precio_bruto), _precio_es(precio_antes_bruto)
+
+
+def _porcentaje_descuento(oferta):
+    """Descuento en % (entero) o None si no se puede saber.
+
+    Se lee del campo `discount` ('-61%', '61 %') y, si falta, se calcula con
+    los dos precios. Es el mismo numero que se publica en el bloque de precios,
+    asi que el filtro de descuento y el post nunca dicen cosas distintas.
+    """
+    coincidencia = re.search(r'(\d{1,3})', str(oferta.get('discount') or ''))
+    if coincidencia:
+        return int(coincidencia.group(1))
+
+    actual, anterior = _precios_resueltos(oferta)
+    precio_actual = _numero_precio(actual)
+    precio_anterior = _numero_precio(anterior)
+    if precio_actual and precio_anterior and precio_anterior > precio_actual:
+        return round((precio_anterior - precio_actual) / precio_anterior * 100)
+    return None
+
+
 def _sin_urls(texto):
     """Quita URLs y dominios sueltos (el post principal no debe llevar ninguno)."""
     texto = re.sub(r'(?:https?://|www\.)\S+', '', texto or '')
@@ -1580,30 +1886,27 @@ def _sin_urls(texto):
     return texto.strip()
 
 
-def componer_post(oferta, incluir_enlaces=True):
+def componer_post(oferta, incluir_enlaces=True, hashtag_tendencia=''):
     """Arma el texto del post a partir de una oferta del catalogo.
 
-    Orden: precios (actual, anterior y descuento), pregunta aleatoria, titulo
-    con la descripcion y enlaces al final. Con `incluir_enlaces=False` no se
-    pone ningun enlace: van aparte, en una respuesta al post.
+    Orden: precios (actual, anterior y descuento, uno por linea), pregunta
+    aleatoria, titulo con la descripcion y enlaces al final. Con
+    `incluir_enlaces=False` no se pone ningun enlace: van aparte, en una
+    respuesta al post. `hashtag_tendencia` se suma a los hashtags del post.
     """
     titulo = (oferta.get('title') or '').strip()
     descripcion_bruta = oferta.get('description') or ''
-    desc_antes, desc_actual = _precios_de_descripcion(descripcion_bruta)
-    precio_bruto = (oferta.get('price') or '').strip()
-    precio_antes_bruto = (oferta.get('old_price') or '').strip()
-    if not precio_bruto and desc_actual:
-        precio_bruto = desc_actual
-    if not precio_antes_bruto and desc_antes:
-        # El precio anterior de la descripcion solo se usa si el actual
-        # coincide: asi no se mezcla el precio de otra oferta.
-        if not oferta.get('price') or _mismo_precio(desc_actual, oferta.get('price')):
-            precio_antes_bruto = desc_antes
-    precio = _precio_es(precio_bruto)
-    precio_antes = _precio_es(precio_antes_bruto)
+    precio, precio_antes = _precios_resueltos(oferta)
     descuento = (oferta.get('discount') or '').strip()
+    # Si el catalogo no trae el porcentaje pero si los dos precios, se calcula:
+    # el bloque de precios tiene que llevar siempre el descuento, y el filtro
+    # de X usa exactamente el mismo numero.
+    if not descuento:
+        porcentaje = _porcentaje_descuento(oferta)
+        if porcentaje is not None:
+            descuento = f'-{porcentaje}%'
     descripcion = _limpiar_descripcion(descripcion_bruta)
-    hashtags = _hashtags_de(oferta)
+    hashtags = _hashtags_de(oferta, hashtag_tendencia)
     pregunta = pregunta_aleatoria()
     enlaces_lista = _enlaces_de(oferta)
     if incluir_enlaces:
@@ -1616,16 +1919,16 @@ def componer_post(oferta, incluir_enlaces=True):
         descripcion = _sin_urls(descripcion)
         titulo = _sin_urls(titulo)
 
-    # La linea de precios se arma con lo que haya: no todos los precios traen
-    # descuento y algunos no traen precio anterior.
+    # Bloque de precios, en el orden pedido: actual (check verde), anterior
+    # (aspa roja) y descuento (bolsa de dinero), cada uno en su linea.
     precios = []
     if precio:
-        precios.append(f'\U0001f4b8 Ahora: {precio}')
+        precios.append(f'\u2705 Ahora: {precio}')
     if precio_antes and precio_antes != precio:
-        precios.append(f'Antes: {precio_antes}')
+        precios.append(f'\u274c Antes: {precio_antes}')
     if descuento:
-        precios.append(f'\U0001f4c9 {descuento}')
-    linea_precios = ' | '.join(precios)
+        precios.append(f'\U0001f4b0 Descuento: {descuento}')
+    linea_precios = '\n'.join(precios)
 
     def texto(descripcion_texto, titulo_texto, precios_texto=None):
         candidato = PLANTILLA.format(
@@ -1666,8 +1969,8 @@ def componer_post(oferta, incluir_enlaces=True):
         return candidato
 
     # Ultimo recurso: quitar el precio anterior y acortar otra vez.
-    precios_sin_antes = [p for p in precios if not p.startswith('Antes:')]
-    candidato = texto('', _recortar(titulo, 80), ' | '.join(precios_sin_antes))
+    precios_sin_antes = [p for p in precios if 'Antes:' not in p]
+    candidato = texto('', _recortar(titulo, 80), '\n'.join(precios_sin_antes))
     if longitud_post(candidato) <= LIMITE_POST:
         return candidato
 
@@ -1957,7 +2260,11 @@ def revisar_sesion(operaciones):
 
 
 def seleccionar_pendientes(ofertas, publicados, limite):
-    """Ofertas todavia no publicadas, de la mas reciente a la mas antigua.
+    """Ofertas pendientes que X puede publicar, de la mas reciente a la mas antigua.
+
+    Se descartan las ya publicadas, las que no tienen titulo o enlace y las que
+    no superan `X_DESCUENTO_MINIMO` (50 por defecto: solo entra a partir del
+    51%). Las ofertas sin descuento conocido tambien se quedan fuera.
 
     `limite` 0 o negativo devuelve todas.
     """
@@ -1970,6 +2277,14 @@ def seleccionar_pendientes(ofertas, publicados, limite):
             continue
         if SOLO_ID_MIN and oferta.get('id', 0) <= SOLO_ID_MIN:
             continue
+        if X_DESCUENTO_MINIMO > 0:
+            porcentaje = _porcentaje_descuento(oferta)
+            if porcentaje is None or porcentaje <= X_DESCUENTO_MINIMO:
+                detalle = (f'{porcentaje}% de descuento' if porcentaje is not None
+                           else 'descuento desconocido')
+                log.debug(f"Oferta {identificador}: fuera de X ({detalle}; "
+                          f"se exige mas del {X_DESCUENTO_MINIMO}%)")
+                continue
         pendientes.append(oferta)
         if limite and len(pendientes) >= limite:
             break
@@ -2119,7 +2434,9 @@ def publicar_una(oferta, operaciones, preferida='', con_imagen=True,
         enlace_en_respuesta = ENLACE_EN_RESPUESTA
 
     identificador = str(oferta.get('id', ''))
-    texto = componer_post(oferta, incluir_enlaces=not enlace_en_respuesta)
+    hashtag_tendencia = _hashtag_tendencia_para_oferta(oferta)
+    texto = componer_post(oferta, incluir_enlaces=not enlace_en_respuesta,
+                          hashtag_tendencia=hashtag_tendencia)
     log.info(f"Oferta {identificador}: {oferta.get('title', '')[:60]!r}")
     log.info(f"  Texto ({longitud_post(texto)}/280): {texto[:120]!r}")
 

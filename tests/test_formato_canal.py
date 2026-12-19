@@ -111,6 +111,37 @@ check("precio con miles", bot.extraer_precio("Ahora: 1.299,00 \u20ac") == "1299.
 check("precio entero sin decimales", bot.extraer_precio("Ahora: 199 \u20ac") == "199.00 \u20ac", bot.extraer_precio("Ahora: 199 \u20ac"))
 check("sin etiquetas vuelve al metodo general", bot.extraer_precio("Por solo 39,95 \u20ac") == "39.95 \u20ac")
 
+print("\n== 4b. El formato nuevo del canal (precios arriba) se entiende ==")
+NUEVO = (
+    "\u2705 Ahora: 19,99 \u20ac\n"
+    "\u274c Antes: 29,99 \u20ac\n"
+    "\U0001f4b0 Descuento: -33 %\n"
+    "\n"
+    "\U0001f525 **Producto de prueba**\n"
+    "\n"
+    "\U0001f4dd **Descripci\u00f3n:** Una descripcion del producto.\n"
+    "\n"
+    "\U0001f517 https://www.amazon.es/dp/B0GCQX9YY4?tag=gangas054-21\n"
+    "#Amazon"
+)
+check("formato nuevo: precio actual", bot.extraer_precio(NUEVO) == "19.99 \u20ac",
+      bot.extraer_precio(NUEVO))
+check("formato nuevo: precio anterior", bot.extraer_precio_antes(NUEVO) == "29.99 \u20ac",
+      bot.extraer_precio_antes(NUEVO))
+check("formato nuevo: descuento", bot.extraer_descuento(NUEVO) == "-33%",
+      bot.extraer_descuento(NUEVO))
+check("formato nuevo: titulo", bot.extraer_titulo(NUEVO) == "Producto de prueba",
+      bot.extraer_titulo(NUEVO))
+RECOMENDADO = ("\u274c Precio recomendado: ~~59,95 \u20ac~~\n"
+               "\u2705 Ahora: 31,95 \u20ac\n"
+               "\U0001f4b0 Descuento: -47 %")
+check("acepta el rotulo 'Precio recomendado' con tachado",
+      bot.extraer_precio_antes(RECOMENDADO) == "59.95 \u20ac",
+      bot.extraer_precio_antes(RECOMENDADO))
+check("no confunde el recomendado con el precio actual",
+      bot.extraer_precio(RECOMENDADO) == "31.95 \u20ac",
+      bot.extraer_precio(RECOMENDADO))
+
 print("\n== 5. La palabra 'cuchillas' ya no manda a higiene ==")
 check("tijeras de cocina -> general", bot.clasificar_oferta(CGBE) == "general", bot.clasificar_oferta(CGBE))
 check("cuchillas de afeitar -> higiene",

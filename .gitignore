@@ -6,8 +6,14 @@ __pycache__/
 # Entorno virtual de Python
 .venv/
 
-# Logs del bot (se generan en la raiz del proyecto)
+# Logs del bot (se generan en la raiz del proyecto). Se incluyen las copias
+# de la rotacion (bot.log.1, bot.log.2...): '*.log' no las cubre porque
+# terminan en numero.
 *.log
+*.log.[0-9]*
+
+# Cerrojo de instancia unica del bot (contiene solo el PID)
+bot.lock
 
 # Estado y cache de la publicacion en X (son de la maquina, no del sitio)
 publicacion_x/cache_x.json

@@ -9,7 +9,13 @@ import subprocess
 import sys
 import time
 import urllib.request
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+# asyncio.to_thread (unfurl y git) necesita Python 3.9+. Ubuntu 20.04 trae 3.8:
+# mejor decirlo al arrancar que reventar con el primer mensaje del canal.
+if sys.version_info < (3, 9):
+    sys.exit("Se necesita Python 3.9 o superior (Ubuntu 22.04 o mas reciente).")
 
 # bot.py se importa tambien desde tests/ con importlib, sin que la raiz del
 # proyecto este en sys.path. Se anade para poder compartir clasificador.py.
@@ -19,21 +25,74 @@ if _REPO_DIR not in sys.path:
 
 import clasificador
 
+REPO_PATH = Path(_REPO_DIR)
+
+# ─────────────────────────────────────────────
+# CARGAR .env SI EXISTE
+# ─────────────────────────────────────────────
+# Se carga ANTES de configurar el logging: si no, LOG_LEVEL, TZ y los demas
+# ajustes del .env llegarian tarde y el log se configuraria siempre por defecto.
+_env_path = REPO_PATH / '.env'
+_env_encontrado = _env_path.exists()
+if _env_encontrado:
+    with open(_env_path, encoding='utf-8') as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line and not _line.startswith('#') and '=' in _line:
+                _key, _, _val = _line.partition('=')
+                os.environ.setdefault(_key.strip(), _val.strip())
+
+# Zona horaria del log. En proot-distro y en Termux el reloj suele estar en UTC,
+# asi que con TZ=Europe/Madrid las horas del log son las de Espana. tzset()
+# hace que time.localtime (y por tanto logging) la respete sin reiniciar.
+if os.getenv('TZ') and hasattr(time, 'tzset'):
+    try:
+        time.tzset()
+    except Exception:
+        pass
+
+def _env_int(nombre, por_defecto):
+    """Entero del entorno sin usar el logger, que aun no existe aqui."""
+    bruto = str(os.getenv(nombre, '') or '').strip()
+    if not bruto:
+        return por_defecto
+    try:
+        return int(bruto)
+    except ValueError:
+        return por_defecto
+
 # ─────────────────────────────────────────────
 # CONFIGURACIÓN DE LOGGING
 # ─────────────────────────────────────────────
-LOG_PATH = Path(__file__).resolve().parent / 'bot.log'
+LOG_PATH = REPO_PATH / 'bot.log'
+LOG_NIVEL = str(os.getenv('LOG_LEVEL', 'INFO') or 'INFO').strip().upper()
+# Rotacion: un bot.log de 54 MB en el almacenamiento de Android se nota al
+# escribir y no aporta nada. 5 MB x 3 copias cubre dias de historial.
+LOG_MAX_BYTES = _env_int('LOG_MAX_BYTES', 5 * 1024 * 1024)
+LOG_BACKUPS = _env_int('LOG_BACKUPS', 3)
+
+if LOG_MAX_BYTES > 0:
+    _handler_archivo = RotatingFileHandler(
+        LOG_PATH, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS,
+        encoding='utf-8')
+else:
+    _handler_archivo = logging.FileHandler(LOG_PATH, encoding='utf-8')
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=getattr(logging, LOG_NIVEL, logging.INFO),
     format='%(asctime)s [%(levelname)s] %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S',
     handlers=[
-        logging.StreamHandler(sys.stdout),               # Consola
-        logging.FileHandler(LOG_PATH, encoding='utf-8')  # Archivo bot.log
+        logging.StreamHandler(sys.stdout),   # Consola
+        _handler_archivo,                    # Archivo bot.log (rotado)
     ]
 )
 log = logging.getLogger('bot_ofertas')
+
+# Con stdout cerrado (nohup, proot-distro sin tty, tmux matado) cada linea
+# lanzaria un traceback de logging. El log de archivo tiene que seguir
+# escribiendo aunque la consola ya no exista.
+logging.raiseExceptions = False
 
 # Evitar fallos con emojis o caracteres especiales en consolas Windows
 if hasattr(sys.stdout, 'reconfigure'):
@@ -43,18 +102,8 @@ if hasattr(sys.stdout, 'reconfigure'):
     except Exception:
         pass
 
-# ─────────────────────────────────────────────
-# CARGAR .env SI EXISTE
-# ─────────────────────────────────────────────
-_env_path = Path(__file__).resolve().parent / '.env'
-if _env_path.exists():
+if _env_encontrado:
     log.info(f"Cargando variables de entorno desde {_env_path}")
-    with open(_env_path, encoding='utf-8') as _f:
-        for _line in _f:
-            _line = _line.strip()
-            if _line and not _line.startswith('#') and '=' in _line:
-                _key, _, _val = _line.partition('=')
-                os.environ.setdefault(_key.strip(), _val.strip())
 else:
     log.warning(f"No se encontró archivo .env en {_env_path}. Usando variables de entorno del sistema.")
 
@@ -82,7 +131,6 @@ if not API_ID or not API_HASH:
     log.critical("API_ID o API_HASH no configurados. Revisa tu archivo .env")
     sys.exit(1)
 
-REPO_PATH        = Path(__file__).resolve().parent
 DATA_PATH        = REPO_PATH / 'data'
 IMAGES_PATH      = DATA_PATH / 'images'
 DICCIONARIO_PATH = REPO_PATH / 'categorias.json'
@@ -134,6 +182,12 @@ _DESCARTES = {}
 AUTO_PUBLICAR   = str(os.getenv('AUTO_PUBLICAR', '0')).strip().lower() in ('1', 'true', 'yes', 'si')
 GIT_RAMA        = os.getenv('GIT_RAMA', 'main').strip()
 GIT_REMOTO      = os.getenv('GIT_REMOTO', 'origin').strip()
+# Identidad para los commits. La configuracion local del repo (.git/config)
+# no viaja con el clon: en Termux/proot el bot fallaba con "Author identity
+# unknown" porque en esa copia no habia user.name/user.email. Se pasan por -c
+# en cada invocacion, con los mismos valores que usa el repo en escritorio.
+GIT_USUARIO     = os.getenv('GIT_USUARIO', 'gangasofertaschollos').strip()
+GIT_CORREO      = os.getenv('GIT_CORREO', 'gangasofertaschollos@users.noreply.github.com').strip()
 PUBLICAR_CADA_S = _leer_int('PUBLICAR_CADA_SEGUNDOS', 60)
 
 # Regenerar el HTML a partir de los JSON antes de subirlo. Las paginas de
@@ -190,8 +244,29 @@ log.info(f"Reinicio catalogo  : {REINICIAR_CATALOGO}" + ("" if REINICIAR_CATALOG
 log.info(f"Unfurling imagen   : {USAR_UNFURL}" + (f" (timeout {TIMEOUT_UNFURL}s)" if USAR_UNFURL else " (desactivado)"))
 log.info(f"Auto-publicacion   : {AUTO_PUBLICAR}" + (f" -> {GIT_REMOTO}/{GIT_RAMA} cada {PUBLICAR_CADA_S}s" if AUTO_PUBLICAR else " (desactivada)"))
 log.info(f"Duracion           : " + (f"{DURACION_S}s, para solo" if DURACION_S else "indefinida (hasta Ctrl+C o SIGTERM)"))
+log.info(f"Nivel de log       : {LOG_NIVEL} -> {LOG_PATH.name} "
+         f"(max {LOG_MAX_BYTES // 1024} KB x {LOG_BACKUPS} copias)" if LOG_MAX_BYTES
+         else f"Nivel de log       : {LOG_NIVEL} -> {LOG_PATH.name} (sin rotar)")
 
-client = TelegramClient('sesion_json_bot', API_ID, API_HASH)
+# Ruta absoluta a proposito: con el nombre relativo, lanzar el bot desde otra
+# carpeta (cron, tmux, 'proot-distro login -- ...') creaba una sesion nueva
+# vacia y pedia volver a autorizar. La sesion es un SQLite portable entre
+# Windows y Linux, asi que la misma vale en el proot.
+SESSION_PATH = REPO_PATH / 'sesion_json_bot'
+
+client = TelegramClient(
+    str(SESSION_PATH), API_ID, API_HASH,
+    # Valores pensados para redes moviles: reintenta en vez de morir al primer
+    # corte y no espera indefinidamente a un DC que no responde.
+    connection_retries=_leer_int('TG_REINTENTOS_CONEXION', 5),
+    retry_delay=_leer_int('TG_ESPERA_REINTENTO', 2),
+    request_retries=_leer_int('TG_REINTENTOS_PETICION', 5),
+    timeout=_leer_int('TG_TIMEOUT', 30),
+    auto_reconnect=True,
+)
+
+# Cerrojo de instancia unica: se rellena en _bloquear_instancia().
+_LOCK_INSTANCIA = None
 
 # ─────────────────────────────────────────────
 # DICCIONARIO DE CATEGORÍAS
@@ -304,18 +379,26 @@ RE_ASIN = re.compile(r'/(?:dp|gp/product|gp/aw/d|product)/([A-Z0-9]{10})(?:[/?]|
 
 # ── Formato del canal ──
 # Los mensajes del canal tienen una estructura fija:
-#   <emoji> TITULO
-#   💸 Ahora: 13,99 €
-#   🏷️ Antes: 25,99 €
-#   📉 Descuento: -46 %
-#   💰 Ahorras: 12,00 €
+#   ✅ Ahora: 13,99 €
+#   ❌ Antes: 25,99 €
+#   💰 Descuento: -46 %
+#   ...descripcion...
 #   🔗
 #   <enlace>
 # Se aprovechan esas etiquetas, que son mucho mas fiables que buscar "el
-# ultimo numero" en el texto.
-RE_AHORA   = re.compile(r'(?:ahora|antes\s*rebajado|cuesta)\s*:?\s*(' + NUMERO_PRECIO + r')\s*\u20ac', re.I)
-RE_ANTES   = re.compile(r'(?:antes|valia|precio\s*anterior)\s*:?\s*(' + NUMERO_PRECIO + r')\s*\u20ac', re.I)
-RE_PORCENTAJE = re.compile(r'descuento\s*:?\s*-?\s*(\d{1,2})\s*%', re.I)
+# ultimo numero" en el texto. El precio actual va siempre el primero y el
+# descuento debajo; por eso se aceptan tambien los rotulos antiguos ('Precio
+# actual', 'Precio anterior') y el markdown que los rodea, para poder leer
+# mensajes viejos del canal sin perder el descuento.
+RE_AHORA   = re.compile(
+    r'(?:ahora|precio\s*actual|precio\s*de\s*oferta|antes\s*rebajado|cuesta)'
+    r'\s*:?\s*\**\s*(' + NUMERO_PRECIO + r')\s*\u20ac', re.I)
+RE_ANTES   = re.compile(
+    r'(?:antes|precio\s*anterior|precio\s*recomendado|precio\s*mediano|'
+    r'precio\s*m[aá]s\s*bajo|valia|valía)\s*:?\s*\**\s*~*\s*('
+    + NUMERO_PRECIO + r')\s*\u20ac', re.I)
+RE_PORCENTAJE = re.compile(r'descuento\s*:?\s*\**\s*-?\s*(\d{1,2})\s*%', re.I)
+
 
 # Emojis y simbolos que preceden al titulo o a las etiquetas del canal
 RE_EMOJI_INICIAL = re.compile(
@@ -337,8 +420,9 @@ RE_EMOJI_ENLACE = re.compile(r'^🔗', re.UNICODE)
 # _motivo_descarte descartaba la oferta entera, en silencio. Con 100 mensajes en
 # el backfill eso son ofertas que nunca se publican.
 RE_LINEA_ETIQUETA = re.compile(
-    r'^(?:ahora|antes|descuento|ahorras|precio|oferta|ver|comprar|amazon|enlace|'
-    r'discount|save|price|was|now)\b'
+    r'^(?:(?:precio\s+(?:actual|anterior|recomendado|mediano|m[aá]s\s+bajo))'
+    r'|(?:ahora|antes|descuento|ahorras|precio|oferta|ver|comprar|amazon|enlace|'
+    r'discount|save|price|was|now))\b'
     r'(?:'
       r'\s*[:=]'                                     # 'Precio:' / 'Ahora: lo que sea'
     r'|'
@@ -768,13 +852,13 @@ async def _pedir_og_image(url_publica):
         'Accept': 'text/html,application/xhtml+xml',
         'Accept-Language': 'es-ES,es;q=0.9',
     }
+    pagina = None
     try:
         peticion = urllib.request.Request(url_publica, headers=headers)
         pagina = await asyncio.to_thread(
             urllib.request.urlopen, peticion, None, TIMEOUT_UNFURL
         )
         html = (await asyncio.to_thread(pagina.read)).decode('utf-8', 'replace')
-        pagina.close()
 
         m = RE_OG_IMAGE.search(html) or RE_OG_IMAGE_ALT.search(html)
         if m:
@@ -785,6 +869,16 @@ async def _pedir_og_image(url_publica):
         log.debug("  [IMG] La pagina no trae og:image")
     except Exception as e:
         log.warning(f"  [IMG] No se pudo obtener og:image de {url_publica}: {e}")
+    finally:
+        # Cerrar tambien cuando read() falla o no hay og:image. Antes solo se
+        # cerraba en el camino feliz y cada timeout dejaba un descriptor
+        # abierto: en proot el limite de fds es mas bajo y el backfill abre
+        # uno por mensaje.
+        if pagina is not None:
+            try:
+                pagina.close()
+            except Exception:
+                pass
 
     _CACHE_IMAGENES[url_publica] = ''
     return ''
@@ -867,10 +961,33 @@ def _leer_json(archivo):
 
 def _escribir_json_atomico(archivo, datos):
     """Escribe el JSON en un temporal y lo renombra, para que una subida a medio
-    hacer nunca deje un archivo corrupto que GitHub Pages sirva."""
+    hacer nunca deje un archivo corrupto que GitHub Pages sirva.
+
+    Se hace fsync antes del rename y despues, sobre el directorio: en Android
+    (proot/Termux) el almacenamiento puede buffear la escritura y un corte de
+    bateria dejaria el .tmp vacio o el rename a medias. Es barato para unos
+    pocos KB y evita tener que reconstruir el catalogo.
+    """
     temporal = archivo.with_name(archivo.name + '.tmp')
-    temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=4) + '\n', encoding='utf-8')
+    texto = json.dumps(datos, ensure_ascii=False, indent=4) + '\n'
+    with open(temporal, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(texto)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(temporal, archivo)
+
+    # fsync del directorio para que el rename tambien quede en disco. En
+    # Windows abrir un directorio falla; alli no hace falta y se ignora.
+    try:
+        dfd = os.open(archivo.parent, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(dfd)
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
 
 def _limite_de_archivo(archivo):
     """Devuelve cuantas ofertas caben en un JSON concreto.
@@ -1069,22 +1186,96 @@ async def procesar_mensaje(msg, origen='nuevo'):
 # ─────────────────────────────────────────────
 # PUBLICACIÓN AUTOMÁTICA EN GIT
 # ─────────────────────────────────────────────
+def _entorno_git():
+    """Entorno para que git no se quede esperando en un servicio ni en proot.
+
+    - GIT_TERMINAL_PROMPT=0: sin terminal, git esperaria credenciales para
+      siempre en lugar de fallar y dejar el motivo en el log.
+    - GIT_OPTIONAL_LOCKS=0: 'git status' no crea index.lock; en el
+      almacenamiento de Android eso evita bloqueos y escrituras inutiles.
+    - GIT_ASKPASS=/bin/true: corta cualquier intento de abrir un prompt.
+    """
+    env = os.environ.copy()
+    env['GIT_TERMINAL_PROMPT'] = '0'
+    env.setdefault('GIT_OPTIONAL_LOCKS', '0')
+    env.setdefault('GCM_INTERACTIVE', 'never')
+    if os.name != 'nt':
+        env.setdefault('GIT_ASKPASS', '/bin/true')
+    return env
+
+# -c en cada invocacion, sin tocar la configuracion del usuario:
+#   safe.directory=*  -> evita "dubious ownership" cuando el repo se copio
+#                        como root o con otro uid dentro de proot.
+#   core.fileMode=false -> en FUSE/ext4 de Android los bits de permiso cambian
+#                        solos y git marcaria todos los ficheros como modificados.
+_GIT_BASE = (
+    '-c', 'safe.directory=*', '-c', 'core.fileMode=false',
+    *(['-c', f'user.name={GIT_USUARIO}'] if GIT_USUARIO else []),
+    *(['-c', f'user.email={GIT_CORREO}'] if GIT_CORREO else []),
+)
+
+def _pista_git(salida):
+    """Traduce los fallos tipicos de git a una instruccion concreta."""
+    texto = (salida or '').lower()
+    if 'dubious ownership' in texto:
+        return ("Anade el repo a safe.directory: git config --global --add "
+                f"safe.directory '{REPO_PATH}'")
+    if 'could not read username' in texto or 'authentication failed' in texto:
+        return ("Configura credenciales: usa un token en la URL del remoto o "
+                "'git config --global credential.helper store'.")
+    if 'permission denied (publickey)' in texto:
+        return "La clave SSH no vale: chmod 600 ~/.ssh/id_* y anade la publica a GitHub."
+    if 'host key verification failed' in texto:
+        return "Acepta la clave del host: ssh-keyscan github.com >> ~/.ssh/known_hosts"
+    if 'not a git repository' in texto:
+        return f"{REPO_PATH} no es un repositorio git."
+    if 'author identity unknown' in texto or 'please tell me who you are' in texto:
+        return ("Falta la identidad de git: define GIT_USUARIO y GIT_CORREO en "
+                "el .env o ejecuta 'git config user.name ...' y "
+                "'git config user.email ...' en el repo.")
+    return ''
+
 def _git(*args):
     """Ejecuta un comando git en la raiz del proyecto y devuelve (ok, salida)."""
     try:
         proc = subprocess.run(
-            ['git', *args], cwd=REPO_PATH,
+            ['git', *_GIT_BASE, *args], cwd=REPO_PATH, env=_entorno_git(),
             capture_output=True, text=True, encoding='utf-8', errors='replace',
             timeout=120
         )
     except FileNotFoundError:
-        log.error("[GIT] git no esta instalado o no esta en el PATH")
+        log.error("[GIT] git no esta instalado o no esta en el PATH "
+                  "(en Ubuntu: sudo apt install git)")
         return False, 'git no encontrado'
     except subprocess.TimeoutExpired:
         log.error(f"[GIT] 'git {' '.join(args)}' tardo mas de 120s")
         return False, 'timeout'
     salida = (proc.stdout or '') + (proc.stderr or '')
     return proc.returncode == 0, salida.strip()
+
+
+def _comprobar_publicacion():
+    """Avisa al arrancar si AUTO_PUBLICAR no puede funcionar.
+
+    Sin esto, el fallo aparecia en el primer push, minutos despues de arrancar
+    y con la web ya desactualizada. Se comprueba una vez, al principio.
+    """
+    if not AUTO_PUBLICAR:
+        return
+    if shutil.which('git') is None:
+        log.error("[GIT] AUTO_PUBLICAR=1 pero git no esta instalado. "
+                  "En Ubuntu: sudo apt install git")
+        return
+    ok, salida = _git('rev-parse', '--is-inside-work-tree')
+    if not ok or 'true' not in salida:
+        log.error(f"[GIT] {REPO_PATH} no parece un repositorio git: {salida}")
+        return
+    ok, salida = _git('remote', 'get-url', GIT_REMOTO)
+    if not ok:
+        log.error(f"[GIT] No existe el remoto '{GIT_REMOTO}'. "
+                  "Configura 'git remote add origin ...' o cambia GIT_REMOTO.")
+        return
+    log.info(f"[GIT] Remoto {GIT_REMOTO}: {salida}")
 
 
 def _regenerar_html():
@@ -1104,8 +1295,12 @@ def _regenerar_html():
             log.warning(f"[HTML] {script} no existe, se omite")
             continue
         try:
+            # PYTHONIOENCODING=utf-8: en un Ubuntu recien instalado sin locale
+            # el hijo puede arrancar en ASCII y reventar al imprimir un emoji.
+            entorno = os.environ.copy()
+            entorno.setdefault('PYTHONIOENCODING', 'utf-8')
             proc = subprocess.run(
-                [sys.executable, str(destino)], cwd=REPO_PATH,
+                [sys.executable, str(destino)], cwd=REPO_PATH, env=entorno,
                 capture_output=True, text=True, encoding='utf-8',
                 errors='replace', timeout=120
             )
@@ -1210,6 +1405,9 @@ async def publicar_en_git(forzar=False):
             ok, salida = await asyncio.to_thread(_git, 'push', GIT_REMOTO, GIT_RAMA)
             if not ok:
                 log.error(f"[GIT] Fallo en 'git push {GIT_REMOTO} {GIT_RAMA}': {salida}")
+                pista = _pista_git(salida)
+                if pista:
+                    log.error(f"[GIT] {pista}")
                 return False
 
             log.info(f"[GIT] Publicado: {mensaje}")
@@ -1475,18 +1673,30 @@ def _pedir_parada(motivo):
     loop.call_soon_threadsafe(lambda: asyncio.ensure_future(client.disconnect()))
 
 def _instalar_manejadores_de_senales():
-    """Convierte SIGINT/SIGTERM y Ctrl+C en una parada ordenada.
+    """Convierte SIGINT/SIGTERM/SIGHUP y Ctrl+C en una parada ordenada.
 
     Sin esto, parar el bot es un hardkill: el proceso muere sin pasar por el
     push final y las ofertas de los ultimos segundos se quedan sin publicar.
     Stop-Process de Windows llama a TerminateProcess y no entrega ninguna senal,
     asi que en Windows esto no arregla un Stop-Process -Force: para eso esta
     DURACION_SEGUNDOS, que deja al bot cerrar solo. En Unix, donde SIGTERM si
-    se entrega, systemctl stop / kill ya salen por aqui.
+    se entrega, 'kill' / 'docker stop' ya salen por aqui.
+
+    SIGHUP solo se toca si no venia ya ignorado: 'nohup' lo deja en SIG_IGN a
+    proposito y el bot debe seguir vivo al cerrar la terminal. Sin nohup, en
+    Ubuntu/proot cerrar la sesion pide una parada limpia en vez de un hardkill.
     """
     import signal as _signal
 
-    for nombre in ('SIGINT', 'SIGTERM'):
+    nombres = ['SIGINT', 'SIGTERM']
+    if hasattr(_signal, 'SIGHUP'):
+        try:
+            if _signal.getsignal(_signal.SIGHUP) != _signal.SIG_IGN:
+                nombres.append('SIGHUP')
+        except (ValueError, OSError):
+            pass
+
+    for nombre in nombres:
         sig = getattr(_signal, nombre, None)
         if sig is None:
             continue
@@ -1530,6 +1740,91 @@ async def _tarea_duracion():
     await asyncio.sleep(DURACION_S)
     _pedir_parada(f"DURACION_SEGUNDOS={DURACION_S} agotado")
 
+def _avisar_ubicacion():
+    """Avisa si el repo esta en el almacenamiento compartido de Android.
+
+    proot-distro puede montar /sdcard, pero ahi SQLite (la sesion de Telethon)
+    y git fallan o van a pedales: FUSE no respeta bien los locks, no hay bits
+    de permiso y no se puede ejecutar nada. El repo tiene que vivir en ~/
+    dentro del proot.
+    """
+    ruta = str(REPO_PATH)
+    for prefijo in ('/sdcard', '/storage', '/mnt/media_rw', '/mnt/sdcard'):
+        if ruta == prefijo or ruta.startswith(prefijo + '/'):
+            log.critical(
+                f"[ENTORNO] El repositorio esta en almacenamiento compartido "
+                f"de Android ({ruta}). SQLite y git no funcionan ahi. "
+                "Muevelo a ~/ dentro de proot-distro."
+            )
+            return
+
+def _hay_terminal():
+    """True si stdin es una terminal interactiva donde pedir telefono/codigo."""
+    try:
+        return bool(sys.stdin and sys.stdin.isatty())
+    except Exception:
+        return False
+
+def _comprobar_red():
+    """Resuelve api.telegram.org antes de conectar y avisa si no hay DNS.
+
+    En proot-distro el fallo tipico no es la red sino /etc/resolv.conf vacio o
+    apuntando a un DNS que Android no alcanza. El error de Telethon
+    ('Temporary failure in name resolution') no dice que hacer; esto si.
+    No aborta: la red puede volver y Telethon reintenta.
+    """
+    import socket
+    try:
+        socket.getaddrinfo('api.telegram.org', 443, proto=socket.IPPROTO_TCP)
+        return True
+    except OSError as e:
+        log.critical(
+            f"[RED] No se puede resolver api.telegram.org: {e}. "
+            "Dentro del proot, revisa /etc/resolv.conf "
+            "(nameserver 1.1.1.1) y que Termux tenga red."
+        )
+        return False
+
+def _bloquear_instancia():
+    """Impide dos bots a la vez sobre la misma sesion y los mismos JSON.
+
+    En proot-distro es facil dejar una instancia en tmux y lanzar otra desde
+    otra terminal: SQLite bloquea la sesion y los dos procesos se pisan los
+    JSON. flock (Linux) y msvcrt (Windows) liberan el cerrojo solos cuando el
+    proceso muere, asi que no quedan locks huerfanos que haya que borrar.
+    """
+    global _LOCK_INSTANCIA
+    ruta = REPO_PATH / 'bot.lock'
+    try:
+        fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError as e:
+        log.warning(f"[ARRANQUE] No se pudo crear {ruta.name}: {e}. "
+                    "Se sigue sin cerrojo de instancia.")
+        return True
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b'0')
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        log.critical("[ARRANQUE] Ya hay otra instancia del bot en marcha "
+                     f"(cerrojo {ruta.name}). Se aborta para no corromper la "
+                     "sesion ni los JSON.")
+        return False
+    try:
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+    except OSError:
+        pass
+    _LOCK_INSTANCIA = fd
+    return True
+
 async def main():
     global _evento_parada
 
@@ -1540,9 +1835,32 @@ async def main():
 
     _evento_parada = asyncio.Event()
     _instalar_manejadores_de_senales()
+    _avisar_ubicacion()
+
+    if not _bloquear_instancia():
+        sys.exit(1)
+
+    DATA_PATH.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(_comprobar_red)
+    await asyncio.to_thread(_comprobar_publicacion)
 
     try:
+        # Se conecta antes de start() para distinguir "sesion caducada" de
+        # "no hay terminal". En un servicio o en cron no hay stdin: pedir el
+        # codigo con input() lanzaria EOFError y el bot moriria con un error
+        # opaco. Mejor un mensaje que diga exactamente que hacer.
+        await client.connect()
+        if not await client.is_user_authorized() and not _hay_terminal():
+            log.critical(
+                "[AUTENTICACIÓN] La sesion no esta autorizada y no hay terminal "
+                "interactiva. Ejecuta 'python bot.py' a mano una vez, dentro del "
+                "proot, para meter el telefono y el codigo."
+            )
+            await client.disconnect()
+            sys.exit(1)
         conectado = await client.start(phone=pedir_telefono, code_callback=solicitar_codigo)
+    except SystemExit:
+        raise
     except Exception as e:
         log.critical(f"[ERROR] No se pudo iniciar la sesion de Telegram: {e}")
         sys.exit(1)
@@ -1550,6 +1868,13 @@ async def main():
     if not conectado:
         log.critical("[ERROR] Autorizacion fallida. El bot no se ejecuta.")
         sys.exit(1)
+
+    # La sesion contiene la clave de autorizacion: solo el propietario debe
+    # poder leerla. En proot el umask por defecto puede dejarla en 644.
+    try:
+        os.chmod(SESSION_PATH.with_name(SESSION_PATH.name + '.session'), 0o600)
+    except OSError:
+        pass
 
     me = await client.get_me()
     log.info(f"[SESION] Conectado como {me.first_name or '?'} (id={me.id})")
